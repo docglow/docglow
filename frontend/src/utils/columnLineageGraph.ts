@@ -2,6 +2,42 @@ import type { ColumnLineageData, ColumnEdge, ColumnDownstreamDependency } from '
 
 const MAX_TRACE_DEPTH = 6
 
+/**
+ * Look up a column-keyed record by column name, falling back to a
+ * case-insensitive match when there is no exact key.
+ *
+ * Catalog column names follow the warehouse's case (Snowflake: ORDER_ID)
+ * while column lineage keys follow the SQL text (order_id), so an exact-only
+ * join silently drops lineage. Exact matches win, so projects whose cases
+ * already agree behave exactly as before.
+ */
+export function getByColumnName<T>(
+  record: Readonly<Record<string, T>> | null | undefined,
+  columnName: string,
+): T | undefined {
+  if (!record) return undefined
+  if (Object.prototype.hasOwnProperty.call(record, columnName)) return record[columnName]
+  const wanted = columnName.toLowerCase()
+  for (const key of Object.keys(record)) {
+    if (key.toLowerCase() === wanted) return record[key]
+  }
+  return undefined
+}
+
+/**
+ * Resolve a `col-<name>` anchor id against the ids rendered on the page,
+ * preferring an exact match and falling back to a case-insensitive one
+ * (lineage chips link with a lower-cased column name).
+ */
+export function resolveColumnAnchorId(
+  anchorId: string,
+  renderedIds: readonly string[],
+): string | undefined {
+  if (renderedIds.includes(anchorId)) return anchorId
+  const wanted = anchorId.toLowerCase()
+  return renderedIds.find(id => id.toLowerCase() === wanted)
+}
+
 interface ColumnRef {
   modelId: string
   columnName: string
@@ -53,7 +89,7 @@ export function traceColumnUpstream(
     const { model, column, depth } = queue.shift()!
     if (depth >= maxDepth) continue
 
-    const deps = columnLineage[model]?.[column]
+    const deps = getByColumnName(columnLineage[model], column)
     if (!deps) continue
 
     for (const dep of deps) {
@@ -164,10 +200,6 @@ export function getColumnTraceResult(
 }
 
 /**
- * Build a map of column_name -> downstream consumers for a specific model.
- * Used by ColumnTable to show which models consume each column.
- */
-/**
  * Sorted unique_ids of nodes in `subgraphNodes` that have column lineage —
  * either as a target in `columnLineage` or as a source referenced by another
  * node (mirroring the upstream-set derivation in LineageFlow.tsx). Used by
@@ -194,6 +226,11 @@ export function getColumnLineageCandidateIds(
     .sort()
 }
 
+/**
+ * Build a map of column_name -> downstream consumers for a specific model.
+ * Keys are lower-cased; look them up with `getByColumnName`.
+ * Used by ColumnTable to show which models consume each column.
+ */
 export function buildDownstreamMap(
   modelId: string,
   columnLineage: ColumnLineageData,
