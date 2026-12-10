@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Column lineage on warehouses with upper-case column names** — on Snowflake-style catalogs, column names come back upper-case (`ORDER_ID`) while column lineage is keyed by the case written in the SQL (`order_id`). The Columns tab matched the two by exact string, so it showed no upstream sources or downstream consumers for those columns, the column trace came up empty, and lineage links to a column didn't scroll to it. These lookups now fall back to a case-insensitive match. An exact match still wins, so projects whose cases already agree see no change, and sites that were already generated work again once regenerated with this version. One known limitation: two quoted columns whose names differ only by case can still resolve to the same lineage entry. (fixes #186, #187)
+
 ## [0.10.0] - 2026-11-26
 
 ### Added

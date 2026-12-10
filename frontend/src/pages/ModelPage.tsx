@@ -16,7 +16,7 @@ import { formatFqn } from '../utils/formatting'
 import { getSubgraph, type LineageDirection } from '../utils/graph'
 import { applyFilters, useFilterState, computeSubgraphOptions } from '../utils/lineageFilters'
 import { buildModelColumnsMap } from '../utils/modelColumns'
-import { buildDownstreamMap, getColumnLineageCandidateIds } from '../utils/columnLineageGraph'
+import { buildDownstreamMap, getColumnLineageCandidateIds, resolveColumnAnchorId } from '../utils/columnLineageGraph'
 import { getModelErdSubgraph } from '../utils/erdSubgraph'
 import { buildResourcePath } from '../utils/resourceRoutes'
 import type { DocglowModel } from '../types'
@@ -141,7 +141,9 @@ export function ModelPage() {
 
     // Delay to allow the tab content to render
     const timer = setTimeout(() => {
-      const el = document.getElementById(hash.slice(1))
+      const renderedIds = Array.from(document.querySelectorAll('[id^="col-"]'), node => node.id)
+      const anchorId = resolveColumnAnchorId(hash.slice(1), renderedIds)
+      const el = anchorId ? document.getElementById(anchorId) : null
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' })
         // Brief highlight flash
