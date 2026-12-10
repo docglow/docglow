@@ -1,5 +1,6 @@
 """Tests for artifact loading and parsing."""
 
+import json
 import logging
 from pathlib import Path
 
@@ -101,6 +102,70 @@ class TestManifestExposureOwner:
             name="dashboard",
         )
         assert exposure.owner == {}
+
+
+class TestManifestExposureNullFields:
+    """dbt writes omitted optional exposure fields as null (#185)."""
+
+    def test_null_optional_fields_become_empty(self) -> None:
+        exposure = ManifestExposure.model_validate(
+            {
+                "unique_id": "exposure.jaffle_shop.dashboard",
+                "name": "dashboard",
+                "type": None,
+                "description": None,
+                "url": None,
+                "label": None,
+                "maturity": None,
+            }
+        )
+        assert exposure.type == ""
+        assert exposure.description == ""
+        assert exposure.url == ""
+        assert exposure.label == ""
+        assert exposure.maturity == ""
+
+    def test_present_fields_kept(self) -> None:
+        exposure = ManifestExposure.model_validate(
+            {
+                "unique_id": "exposure.jaffle_shop.dashboard",
+                "name": "dashboard",
+                "url": "https://bi.example.com/d/1",
+                "maturity": "high",
+            }
+        )
+        assert exposure.url == "https://bi.example.com/d/1"
+        assert exposure.maturity == "high"
+
+    def test_generate_succeeds_with_null_exposure_fields(self, tmp_path: Path) -> None:
+        """End to end: generate a site from a manifest whose exposure omits fields."""
+        from docglow.generator.site import generate_site
+
+        target = tmp_path / "target"
+        target.mkdir()
+        manifest = json.loads((FIXTURES_DIR / "manifest.json").read_text())
+        model_id = next(k for k in manifest["nodes"] if k.startswith("model."))
+        manifest["exposures"] = {
+            "exposure.jaffle_shop.dashboard": {
+                "unique_id": "exposure.jaffle_shop.dashboard",
+                "name": "dashboard",
+                "resource_type": "exposure",
+                "type": "dashboard",
+                "description": "",
+                "url": None,
+                "label": None,
+                "maturity": None,
+                "owner": {"name": None, "email": "data@example.com"},
+                "depends_on": {"nodes": [model_id], "macros": []},
+            }
+        }
+        (target / "manifest.json").write_text(json.dumps(manifest))
+        for name in ("catalog.json", "run_results.json"):
+            (target / name).write_text((FIXTURES_DIR / name).read_text())
+
+        output_dir, _ = generate_site(tmp_path, output_dir=tmp_path / "site", static=True)
+
+        assert (output_dir / "index.html").exists()
 
 
 class TestLoadArtifacts:
