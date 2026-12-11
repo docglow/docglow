@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Exposures with omitted optional fields** — `docglow generate` failed to parse `manifest.json` when an exposure left out `url`, `label` or `maturity`, because dbt writes those as `null`. Null `type`, `description`, `url`, `label` and `maturity` now parse as empty, which the UI already hides. (#185)
+
 ## [0.10.0] - 2026-11-26
 
 ### Added
