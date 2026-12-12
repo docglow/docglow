@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - **Column descriptions render as Markdown** — the columns table on model pages showed column descriptions as plain text, so a dbt doc block with a bullet list or emphasis came out as one line of raw Markdown. They now use the same Markdown renderer as model descriptions. Search results and other one-line places stay plain text. (fixes #148)
+- **Exposures with omitted optional fields** — `docglow generate` failed to parse `manifest.json` when an exposure left out `url`, `label` or `maturity`, because dbt writes those as `null`. Null `type`, `description`, `url`, `label` and `maturity` now parse as empty, which the UI already hides. (#185)
 
 ## [0.10.0] - 2026-11-26
 
