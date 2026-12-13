@@ -245,8 +245,7 @@ export function buildDownstreamMap(
       for (const dep of deps) {
         if (dep.source_model !== modelId) continue
 
-        // Normalize to lowercase for case-insensitive matching
-        // (Snowflake returns UPPERCASE, model columns are lowercase)
+        // Merge references that differ only by case under one key
         const sourceCol = dep.source_column.toLowerCase()
         const existing = result[sourceCol] ?? []
         existing.push({
