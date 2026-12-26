@@ -71,8 +71,9 @@ export interface EdgeEnds {
   readonly from: EdgeEnd
   readonly to: EdgeEnd
   /**
-   * x of the step between two ends that no longer line up although their
-   * anchors do. Such edges have no lane.
+   * x at which an edge whose anchors sit at the same y, and which so has no
+   * lane, turns to its crowded end. A straight edge has one too: past it, the
+   * edge runs beside others and may take clicks only halfway to them.
    */
   readonly stepX?: number
 }
@@ -155,7 +156,6 @@ function straightEnds(
 ): EdgeEnds {
   const from = follow(placedFrom, placedTo)
   const to = follow(placedTo, placedFrom)
-  if (from.offset === to.offset) return { from, to }
   const fromIsCrowded = (from.spacing ?? Infinity) < (to.spacing ?? Infinity)
   const [nearX, farX] = fromIsCrowded ? [toX, fromX] : [fromX, toX]
   const distance = Math.min(STEP_DISTANCE, Math.abs(farX - nearX) / 2)

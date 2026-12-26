@@ -196,6 +196,19 @@ describe('assignEdgeEnds', () => {
     expect(line.fromY).toBe(line.toY)
   })
 
+  it('turns a straight line to its crowded end before any other line', () => {
+    // Up to its turn a line takes clicks 7 px to either side, after it only
+    // halfway to the next line. Turning in the middle of the gap, visits_2.day
+    // took the clicks on three lines beside it.
+    const drawn = draw(DATES)
+    const otherTurns = [...drawn]
+      .filter(([id]) => !id.startsWith('visits_2'))
+      .map(([, line]) => line.turnX)
+    for (const id of ['visits_2.day', 'visits_2.month']) {
+      expect(drawn.get(id)!.turnX).toBeLessThan(Math.min(...otherTurns))
+    }
+  })
+
   it('steps to a crowded end before any other line turns', () => {
     // With visits_1 away, visits_2.day ends 14 px up, off its own row.
     const drawn = draw(VISITS_1_AWAY)

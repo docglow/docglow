@@ -37,10 +37,10 @@
  * counts them only at `MIN_SEPARATION`; what is left, a last round of slides
  * parts, down to `END_TO_END_FLOOR`.
  *
- * Edges whose two ends sit at the same y draw as a straight line and take
- * no lane. Endpoints shared by two edges (several FKs into one PK column)
- * are not crossings: those runs meet at the shared anchor. `assignEdgeEnds`
- * spreads them afterwards, in an order that keeps them from crossing.
+ * Edges whose two ends sit at the same y take no lane; `assignEdgeEnds` may
+ * give them a step. Endpoints shared by two edges (several FKs into one PK
+ * column) are not crossings: those runs meet at the shared anchor, and
+ * `assignEdgeEnds` then spreads them in an order that keeps them from crossing.
  */
 
 /** Preferred distance between neighbouring lanes, in px. */
@@ -335,7 +335,8 @@ function shiftApart(
  *
  * @param edges - edge anchors in canvas px. Self-loops should be left out.
  * @returns lane per edge id. Straight edges (same y at both ends) and edges
- *   whose ends share an x are absent: they draw at the gap midpoint.
+ *   whose ends share an x are absent: `assignEdgeEnds` may give them a step,
+ *   and the rest turn at the gap midpoint.
  */
 export function assignEdgeLanes(
   edges: readonly LaneEdgeInput[],
