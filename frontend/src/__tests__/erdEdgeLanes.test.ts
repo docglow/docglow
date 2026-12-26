@@ -90,6 +90,21 @@ const FIVE_DRAGGED: readonly LaneEdgeInput[] = [
   [380, 980], [380, 1168], [406.5, 1305], [471.7, 19.4],
 ].map(([toX, toY], i) => starRow(`t${i}`, 100 + i * 22, toX, toY))
 
+// Eight tables pointing at one key column, as dragged on the Flowstate
+// example: dim_studio up and right, dim_member 40 px toward it. Each row is
+// [table, x of its column's end, y].
+const STUDIO_DRAGGED: readonly LaneEdgeInput[] = (
+  [
+    ['instructor', 261.5, 276],
+    ['member', 301.6, 464],
+    ['membership_plan', 261.5, 652],
+    ['booking', 261.5, 840],
+    ['checkin', 261.5, 1028],
+    ['membership', 261.5, 1216],
+    ['payment', 261.5, 1404],
+  ] as const
+).map(([id, fromX, fromY]) => ({ id, fromX, fromY, toX: 589.3, toY: 570.1 }))
+
 // One fact with three dimensions, all dragged to 54, 61 and 67 px from it.
 const THREE_DRAGGED_NEAR: readonly LaneEdgeInput[] = [
   [314, 600],
@@ -412,6 +427,17 @@ describe('assignEdgeLanes after a table is dragged', () => {
 
   it('keeps lines apart where every dragged table is near the fact', () => {
     expect(sharedVerticals(THREE_DRAGGED_NEAR, 5)).toEqual([])
+  })
+
+  // Member comes down to the key's row and membership goes on from there:
+  // on one x the two read as a single line joining those tables.
+  it('keeps lines apart that only meet end to end', () => {
+    const lanes = assignEdgeLanes(STUDIO_DRAGGED)
+    const turn = (id: string) => {
+      const e = STUDIO_DRAGGED.find((edge) => edge.id === id)!
+      return laneX(lanes.get(id), e.fromX, e.toX)
+    }
+    expect(Math.abs(turn('member') - turn('membership'))).toBeGreaterThanOrEqual(8)
   })
 
   it('turns every line inside its own gap', () => {

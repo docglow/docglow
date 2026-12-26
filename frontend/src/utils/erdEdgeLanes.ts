@@ -224,12 +224,15 @@ function collides(
   a: readonly Vertical[],
   b: readonly Vertical[],
   separation: number,
+  endToEnd = false,
 ): boolean {
+  // How far two spans must overlap to count; negative lets them only touch.
+  const least = endToEnd ? -SPAN_EPSILON : SPAN_EPSILON
   return a.some((p) =>
     b.some(
       (q) =>
-        p.top < q.bottom - SPAN_EPSILON &&
-        q.top < p.bottom - SPAN_EPSILON &&
+        p.top < q.bottom - least &&
+        q.top < p.bottom - least &&
         Math.abs(p.x - q.x) < separation - 1e-6,
     ),
   )
@@ -257,11 +260,14 @@ function mergeChannels(
 
 /** Merge the first colliding pair that fits; false when there is none. */
 function mergeOnePair(channels: Channel[], separation: number): boolean {
+  // Lines meeting end to end on one x read as one, but moving them apart is
+  // only worth it with full room: in less, it costs overlapping lines theirs.
+  const endToEnd = separation === MIN_SEPARATION
   for (let i = 0; i < channels.length; i += 1) {
     for (let j = i + 1; j < channels.length; j += 1) {
       const a = channels[i]
       const b = channels[j]
-      if (!collides(a.verticals, b.verticals, separation)) continue
+      if (!collides(a.verticals, b.verticals, separation, endToEnd)) continue
       const merged = mergeChannels(a, b, separation)
       if (!merged) continue
       // Not within reach of a third channel it could not also take in.
