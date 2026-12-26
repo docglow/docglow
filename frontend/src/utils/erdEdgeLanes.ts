@@ -270,8 +270,9 @@ function mergeChannels(
 
 /** Merge the first colliding pair that fits; false when there is none. */
 function mergeOnePair(channels: Channel[], separation: number): boolean {
-  // Lines meeting end to end on one x read as one, but moving them apart is
-  // only worth it with full room: in less, it costs overlapping lines theirs.
+  // Lines meeting end to end on one x read as one. A merge parts them only with
+  // full room, since with less it squeezes every line in both groups;
+  // assignEdgeLanes slides the rest apart.
   const endToEnd = separation === MIN_SEPARATION
   for (let i = 0; i < channels.length; i += 1) {
     for (let j = i + 1; j < channels.length; j += 1) {
@@ -347,8 +348,7 @@ export function assignEdgeLanes(
     if (Math.abs(e.fromY - e.toY) < STRAIGHT_EPSILON) continue
     const left = Math.min(e.fromX, e.toX)
     const right = Math.max(e.fromX, e.toX)
-    // Rounded to group only: collisions are tested where the lines are drawn.
-    const key = `${Math.round(left)}|${Math.round(right)}`
+    const key = `${left}|${right}`
     const gap = gaps.get(key)
     if (gap) gap.edges.push(toChannelEdge(e))
     else gaps.set(key, { left, right, edges: [toChannelEdge(e)] })

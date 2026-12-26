@@ -342,6 +342,16 @@ describe('assignEdgeLanes', () => {
     for (let seed = 1; seed <= 20; seed += 1) {
       expect(assignEdgeLanes(shuffled(STAR, seed))).toEqual(expected)
     }
+    // Two tables under 1 px apart, merged with a third: the shared gap ends
+    // at the nearer one, whichever of them arrives first.
+    const edges: readonly LaneEdgeInput[] = [
+      { id: 'a', fromX: 261.5, fromY: 100, toX: 378.6, toY: 300 },
+      { id: 'b', fromX: 261.5, fromY: 120, toX: 378.9, toY: 400 },
+      { id: 'c', fromX: 261.5, fromY: 140, toX: 398.5, toY: 500 },
+    ]
+    for (const order of [edges, [...edges].reverse()]) {
+      expect(assignEdgeLanes(order).get('c')?.gap?.right).toBe(378.6)
+    }
   })
 
   it('stays deterministic and distinct when a crossing is unavoidable', () => {
