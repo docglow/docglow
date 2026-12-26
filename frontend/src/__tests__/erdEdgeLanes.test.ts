@@ -90,9 +90,10 @@ const FIVE_DRAGGED: readonly LaneEdgeInput[] = [
   [380, 980], [380, 1168], [406.5, 1305], [471.7, 19.4],
 ].map(([toX, toY], i) => starRow(`t${i}`, 100 + i * 22, toX, toY))
 
-// Eight tables pointing at one key column, as dragged on the Flowstate
-// example: dim_studio up and right, dim_member 40 px toward it. Each row is
-// [table, x of its column's end, y].
+// Seven tables pointing at one key column, as dragged on the Flowstate
+// example: dim_studio up and right, dim_member 40 px toward it. dim_class is
+// left out: dragged past dim_studio, it turns in a gap of its own. Each row
+// is [table, x of its column's end, y].
 const STUDIO_DRAGGED: readonly LaneEdgeInput[] = (
   [
     ['instructor', 261.5, 276],
@@ -104,6 +105,19 @@ const STUDIO_DRAGGED: readonly LaneEdgeInput[] = (
     ['payment', 261.5, 1404],
   ] as const
 ).map(([id, fromX, fromY]) => ({ id, fromX, fromY, toX: 589.3, toY: 570.1 }))
+
+// The same example with dim_studio where the automatic layout puts it and
+// dim_member alone dragged 20 px toward it.
+const MEMBER_NUDGED: readonly LaneEdgeInput[] = [
+  'class', 'instructor', 'member', 'membership_plan',
+  'booking', 'checkin', 'membership', 'payment',
+].map((id, i) => ({
+  id,
+  fromX: id === 'member' ? 281.5 : 261.5,
+  fromY: 88 + i * 188,
+  toX: 378.5,
+  toY: 746,
+}))
 
 // One fact with three dimensions, all dragged to 54, 61 and 67 px from it.
 const THREE_DRAGGED_NEAR: readonly LaneEdgeInput[] = [
@@ -438,6 +452,15 @@ describe('assignEdgeLanes after a table is dragged', () => {
       return laneX(lanes.get(id), e.fromX, e.toX)
     }
     expect(Math.abs(turn('member') - turn('membership'))).toBeGreaterThanOrEqual(8)
+  })
+
+  // No room for every line 8 px apart here, but a slide can still part the two
+  // that meet end to end.
+  it('keeps lines that only meet end to end apart in a narrow gap', () => {
+    const lanes = assignEdgeLanes(MEMBER_NUDGED)
+    const x = MEMBER_NUDGED.map((e) => laneX(lanes.get(e.id), e.fromX, e.toX))
+    const gaps = x.flatMap((a, i) => x.slice(i + 1).map((b) => Math.abs(a - b)))
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(4.5)
   })
 
   it('turns every line inside its own gap', () => {

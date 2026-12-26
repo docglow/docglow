@@ -33,6 +33,10 @@
  * way reaches `MIN_SEPARATION`, both are tried again for less, one px at a
  * time. Lines can still coincide where not even 1 px can be had.
  *
+ * Verticals that only meet end to end on one x also read as one line. A merge
+ * counts them only at `MIN_SEPARATION`; what is left, a last round of slides
+ * parts, down to `END_TO_END_FLOOR`.
+ *
  * Edges whose two ends sit at the same y draw as a straight line and take
  * no lane. Endpoints shared by two edges (several FKs into one PK column)
  * are not crossings: those runs meet at the shared anchor.
@@ -47,6 +51,12 @@ export const LANE_SPACING = 14
 export const LANE_MARGIN = 26
 /** Verticals of two channels closer than this (px) read as one line. */
 export const MIN_SEPARATION = 8
+/**
+ * Least distance (px) asked between lines meeting end to end. A slide clears
+ * every line by the distance tried, so this also bounds what it can cost an
+ * overlapping pair.
+ */
+const END_TO_END_FLOOR = 5
 
 /** Ends closer than this (px) in y count as a straight edge. */
 const STRAIGHT_EPSILON = 1
@@ -292,14 +302,18 @@ function mergeOnePair(channels: Channel[], separation: number): boolean {
  * gap. Smallest channels first, so one stray edge moves rather than a whole
  * fan of them.
  */
-function shiftApart(channels: Channel[], separation: number): void {
+function shiftApart(
+  channels: Channel[],
+  separation: number,
+  endToEnd = false,
+): void {
   const bySize = channels
     .map((_, i) => i)
     .sort((a, b) => channels[a].edges.length - channels[b].edges.length)
   for (const i of bySize) {
     const own = channels[i].verticals
     const others = channels.flatMap((c, k) => (k === i ? [] : c.verticals))
-    if (!collides(own, others, separation)) continue
+    if (!collides(own, others, separation, endToEnd)) continue
     const min = channels[i].left + LANE_MARGIN - own[0].x
     const max = channels[i].right - LANE_MARGIN - own[own.length - 1].x
     const moved = own
@@ -309,7 +323,7 @@ function shiftApart(channels: Channel[], separation: number): void {
       .filter((s) => s >= min && s <= max)
       .sort((a, b) => Math.abs(a) - Math.abs(b) || a - b)
       .map((s) => toChannel({ ...channels[i], shift: channels[i].shift + s }))
-      .find((c) => !collides(c.verticals, others, separation))
+      .find((c) => !collides(c.verticals, others, separation, endToEnd))
     if (moved) channels[i] = moved
   }
 }
@@ -355,6 +369,9 @@ export function assignEdgeLanes(
   for (let separation = MIN_SEPARATION; separation >= 1; separation -= 1) {
     while (mergeOnePair(channels, separation));
     shiftApart(channels, separation)
+  }
+  for (let s = MIN_SEPARATION; s >= END_TO_END_FLOOR; s -= 1) {
+    shiftApart(channels, s, true)
   }
 
   const lanes = new Map<string, EdgeLane>()
