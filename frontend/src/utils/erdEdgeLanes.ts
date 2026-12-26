@@ -264,7 +264,7 @@ function mergeOnePair(channels: Channel[], separation: number): boolean {
       if (!collides(a.verticals, b.verticals, separation)) continue
       const merged = mergeChannels(a, b, separation)
       if (!merged) continue
-      // Not onto a third channel that could then neither join nor be avoided.
+      // Not newly within reach of a third channel it could not also take in.
       const strands = channels.some(
         (c) =>
           c !== a &&
