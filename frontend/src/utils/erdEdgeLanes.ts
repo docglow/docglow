@@ -39,7 +39,8 @@
  *
  * Edges whose two ends sit at the same y draw as a straight line and take
  * no lane. Endpoints shared by two edges (several FKs into one PK column)
- * are not crossings: those runs meet at the shared anchor.
+ * are not crossings: those runs meet at the shared anchor. `assignEdgeEnds`
+ * spreads them afterwards, in an order that keeps them from crossing.
  */
 
 /** Preferred distance between neighbouring lanes, in px. */
