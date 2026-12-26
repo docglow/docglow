@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **ERD relationship lines stay apart after you drag a table** — a table dragged sideways got its line turned at its own gap midpoint, which could land on or right beside a neighbour's line, so the two read as one. Lines that would collide are now laid out together in lanes of their own, spaced as widely as the gap allows; a table dragged almost against its neighbour can still leave no room. The automatic layout is unchanged unless two of its lines already ran that close.
+
 ## [0.10.1] - 2026-12-13
 
 ### Fixed

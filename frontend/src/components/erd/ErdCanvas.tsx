@@ -146,6 +146,10 @@ function estimateAnchorOffsetY(
   return (ROW_H_HEAD + visibleColumns.length * ROW_H_COL) / 2
 }
 
+/** px a handle anchor sits outside its table's side: half of React Flow's 5 px
+ *  minimum handle, less the node's 1 px border. */
+const ANCHOR_OUTSET = 1.5
+
 /** Stable empty-object reference for the project-overrides selector — avoids
  *  re-render loops from a fresh `{}` literal on every store read. */
 const EMPTY_OVERRIDES: Readonly<Record<string, ErdNodePosition>> = Object.freeze({})
@@ -400,7 +404,9 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
         const toRight = handles.targetHandle.startsWith('target-right')
         const anchors: LaneEdgeInput = {
           id: rel.id,
-          fromX: fromPos.x + (fromRight ? TABLE_W : 0),
+          fromX:
+            fromPos.x +
+            (fromRight ? TABLE_W + ANCHOR_OUTSET : -ANCHOR_OUTSET),
           fromY:
             fromPos.y +
             estimateAnchorOffsetY(
@@ -411,7 +417,7 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
               ),
               GENERIC_HANDLES.has(handles.sourceHandle) ? null : rel.from_column,
             ),
-          toX: toPos.x + (toRight ? TABLE_W : 0),
+          toX: toPos.x + (toRight ? TABLE_W + ANCHOR_OUTSET : -ANCHOR_OUTSET),
           toY:
             toPos.y +
             estimateAnchorOffsetY(

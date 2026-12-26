@@ -21,6 +21,111 @@ const STAR: readonly LaneEdgeInput[] = [
   { id: 'artikel', fromX: FACT_RIGHT, fromY: 388, toX: DIM_LEFT, toY: 540 },
 ]
 
+// The same star in the running ERD (dbt project, Keys state) after dragging
+// tables: the fact exits at x = 260, each dimension is entered at its
+// table's left edge.
+const starRow = (id: string, fromY: number, toX: number, toY: number) => ({
+  id,
+  fromX: FACT_RIGHT,
+  fromY,
+  toX,
+  toY,
+})
+/** dim_shop_group dragged toward the fact: too near to share a span. */
+const SHOP_DRAGGED_LEFT: readonly LaneEdgeInput[] = [
+  starRow('platform', 425, 380, 88),
+  starRow('shop', 447.5, 340.2, 276),
+  starRow('staat', 469.5, 380, 464),
+  starRow('kalender', 491.5, 380, 652),
+  starRow('artikel', 513.5, 380, 840),
+]
+/** kalender then dragged away from the fact, its turn onto artikel's. */
+const KALENDER_DRAGGED_RIGHT: readonly LaneEdgeInput[] = SHOP_DRAGGED_LEFT.map(
+  (e) => (e.id === 'kalender' ? { ...e, toX: 407.6 } : e),
+)
+
+// Two facts sharing five dimensions, fact_returns nudged 3.4 px right. Each
+// row is [fact column y, dimension column y].
+const FACT_ROWS = {
+  sales: [[429.5, 88], [407.5, 286], [341, 513], [363.5, 740], [385.5, 938]],
+  returns: [[695.5, 88], [673.5, 286], [607, 513], [629.5, 740], [651.5, 938]],
+}
+const TWO_FACTS_ONE_NUDGED: readonly LaneEdgeInput[] = Object.entries(
+  FACT_ROWS,
+).flatMap(([fact, rows]) =>
+  rows.map(([fromY, toY], i) => ({
+    id: `${fact}-${i}`,
+    fromX: fact === 'sales' ? FACT_RIGHT : 263.4,
+    fromY,
+    toX: DIM_LEFT,
+    toY,
+  })),
+)
+
+// Nine dimensions, the second dragged to leave a 78.7 px gap.
+const NINE_ONE_NEAR: readonly LaneEdgeInput[] = Array.from(
+  { length: 9 },
+  (_, i) => ({
+    ...starRow(`dim_${i + 1}`, 749 + i * 22, DIM_LEFT, 88 + i * 188),
+    ...(i === 1 && { toX: 338.7 }),
+  }),
+)
+
+// Twenty tables pointing at one dimension, the first dragged 82 px left.
+const TWENTY_ONE_PULLED_BACK: readonly LaneEdgeInput[] = Array.from(
+  { length: 20 },
+  (_, i) => ({
+    id: `t${i}`,
+    fromX: i === 0 ? FACT_RIGHT - 82 : FACT_RIGHT,
+    fromY: 62 + i * 188,
+    toX: DIM_LEFT,
+    toY: 1848,
+  }),
+)
+
+// One fact with nine dimensions, five of them dragged; t4 ends 54 px from the
+// fact, where its line can move only 2 px. Each row is [dimension x, y].
+const FIVE_DRAGGED: readonly LaneEdgeInput[] = [
+  [381.2, 510.8], [380, 228], [380, 416], [586.3, 607.3], [314.3, 296.4],
+  [380, 980], [380, 1168], [406.5, 1305], [471.7, 19.4],
+].map(([toX, toY], i) => starRow(`t${i}`, 100 + i * 22, toX, toY))
+
+// Seven tables pointing at one key column, as dragged on the Flowstate
+// example: dim_studio up and right, dim_member 40 px toward it. dim_class is
+// left out: dragged past dim_studio, it turns in a gap of its own. Each row
+// is [table, x of its column's end, y].
+const STUDIO_DRAGGED: readonly LaneEdgeInput[] = (
+  [
+    ['instructor', 261.5, 276],
+    ['member', 301.6, 464],
+    ['membership_plan', 261.5, 652],
+    ['booking', 261.5, 840],
+    ['checkin', 261.5, 1028],
+    ['membership', 261.5, 1216],
+    ['payment', 261.5, 1404],
+  ] as const
+).map(([id, fromX, fromY]) => ({ id, fromX, fromY, toX: 589.3, toY: 570.1 }))
+
+// The same example with dim_studio where the automatic layout puts it and
+// dim_member alone dragged 20 px toward it.
+const MEMBER_NUDGED: readonly LaneEdgeInput[] = [
+  'class', 'instructor', 'member', 'membership_plan',
+  'booking', 'checkin', 'membership', 'payment',
+].map((id, i) => ({
+  id,
+  fromX: id === 'member' ? 281.5 : 261.5,
+  fromY: 88 + i * 188,
+  toX: 378.5,
+  toY: 746,
+}))
+
+// One fact with three dimensions, all dragged to 54, 61 and 67 px from it.
+const THREE_DRAGGED_NEAR: readonly LaneEdgeInput[] = [
+  [314, 600],
+  [321, 700],
+  [327, 800],
+].map(([toX, toY], i) => starRow(`t${i}`, 100 + i * 22, toX, toY))
+
 interface Segment {
   readonly id: string
   readonly x1: number
@@ -95,8 +200,11 @@ function countCrossings(
   return count
 }
 
-/** Pairs of edges whose vertical runs overlap on the same x. */
-function sharedVerticals(edges: readonly LaneEdgeInput[]): string[] {
+/** Pairs of edges whose overlapping vertical runs are within `within` px. */
+function sharedVerticals(
+  edges: readonly LaneEdgeInput[],
+  within = 1e-6,
+): string[] {
   const verticals = routeAll(edges)
     .map((r) => r.vertical)
     .filter((v) => v.y2 - v.y1 > 1e-6)
@@ -105,7 +213,7 @@ function sharedVerticals(edges: readonly LaneEdgeInput[]): string[] {
     for (let j = i + 1; j < verticals.length; j += 1) {
       const a = verticals[i]
       const b = verticals[j]
-      if (Math.abs(a.x1 - b.x1) < 1e-6 && a.y1 < b.y2 && b.y1 < a.y2) {
+      if (Math.abs(a.x1 - b.x1) < within && a.y1 < b.y2 && b.y1 < a.y2) {
         shared.push(`${a.id}/${b.id}`)
       }
     }
@@ -234,6 +342,16 @@ describe('assignEdgeLanes', () => {
     for (let seed = 1; seed <= 20; seed += 1) {
       expect(assignEdgeLanes(shuffled(STAR, seed))).toEqual(expected)
     }
+    // Two tables under 1 px apart, merged with a third: the shared gap ends
+    // at the nearer one, whichever of them arrives first.
+    const edges: readonly LaneEdgeInput[] = [
+      { id: 'a', fromX: 261.5, fromY: 100, toX: 378.6, toY: 300 },
+      { id: 'b', fromX: 261.5, fromY: 120, toX: 378.9, toY: 400 },
+      { id: 'c', fromX: 261.5, fromY: 140, toX: 398.5, toY: 500 },
+    ]
+    for (const order of [edges, [...edges].reverse()]) {
+      expect(assignEdgeLanes(order).get('c')?.gap?.right).toBe(378.6)
+    }
   })
 
   it('stays deterministic and distinct when a crossing is unavoidable', () => {
@@ -298,6 +416,69 @@ describe('assignEdgeLanes', () => {
       )
       expect(sharedVerticals(edges), `seed ${seed}`).toEqual([])
       expect(countCrossings(edges), `seed ${seed}`).toBe(best)
+    }
+  })
+})
+
+describe('assignEdgeLanes after a table is dragged', () => {
+  it.each([
+    ['toward the fact', SHOP_DRAGGED_LEFT],
+    ['away from the fact', KALENDER_DRAGGED_RIGHT],
+  ])('keeps verticals apart with a table dragged %s', (_, edges) => {
+    expect(sharedVerticals(edges, 8)).toEqual([])
+    expect(countCrossings(edges)).toBe(0)
+  })
+
+  // Neither layout has room for 8 px between all lines; the distance stated
+  // is what its gap can give.
+  it.each([
+    ['one of two facts sharing dimensions', TWO_FACTS_ONE_NUDGED, 7],
+    ['a dimension of a large star', NINE_ONE_NEAR, 4],
+  ])('keeps what room there is after dragging %s', (_, edges, apart) => {
+    expect(sharedVerticals(edges, apart)).toEqual([])
+  })
+
+  it('keeps a line dragged out of a crowded gap clear of the rest', () => {
+    // The other nineteen sit closer than 8 px to each other: no gap for more.
+    const close = sharedVerticals(TWENTY_ONE_PULLED_BACK, 8)
+    expect(close.filter((pair) => pair.split('/').includes('t0'))).toEqual([])
+  })
+
+  it('does not lay a group onto a line that has no room to move', () => {
+    const close = sharedVerticals(FIVE_DRAGGED, 7)
+    expect(close.filter((pair) => pair.split('/').includes('t4'))).toEqual([])
+  })
+
+  it('keeps lines apart where every dragged table is near the fact', () => {
+    expect(sharedVerticals(THREE_DRAGGED_NEAR, 5)).toEqual([])
+  })
+
+  // Member comes down to the key's row and membership goes on from there:
+  // on one x the two read as a single line joining those tables.
+  it('keeps lines apart that only meet end to end', () => {
+    const lanes = assignEdgeLanes(STUDIO_DRAGGED)
+    const turn = (id: string) => {
+      const e = STUDIO_DRAGGED.find((edge) => edge.id === id)!
+      return laneX(lanes.get(id), e.fromX, e.toX)
+    }
+    expect(Math.abs(turn('member') - turn('membership'))).toBeGreaterThanOrEqual(8)
+  })
+
+  // No room for every line 8 px apart here, but a slide can still part the two
+  // that meet end to end.
+  it('keeps lines that only meet end to end apart in a narrow gap', () => {
+    const lanes = assignEdgeLanes(MEMBER_NUDGED)
+    const x = MEMBER_NUDGED.map((e) => laneX(lanes.get(e.id), e.fromX, e.toX))
+    const gaps = x.flatMap((a, i) => x.slice(i + 1).map((b) => Math.abs(a - b)))
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('turns every line inside its own gap', () => {
+    const lanes = assignEdgeLanes(KALENDER_DRAGGED_RIGHT)
+    for (const e of KALENDER_DRAGGED_RIGHT) {
+      const x = laneX(lanes.get(e.id), e.fromX, e.toX)
+      expect(x, e.id).toBeGreaterThanOrEqual(e.fromX + LANE_MARGIN)
+      expect(x, e.id).toBeLessThanOrEqual(e.toX - LANE_MARGIN)
     }
   })
 })
