@@ -44,6 +44,33 @@ const KALENDER_DRAGGED_RIGHT: readonly LaneEdgeInput[] = SHOP_DRAGGED_LEFT.map(
   (e) => (e.id === 'kalender' ? { ...e, toX: 407.6 } : e),
 )
 
+// Two facts sharing five dimensions, fact_returns nudged 3.4 px right. Each
+// row is [fact column y, dimension column y].
+const FACT_ROWS = {
+  sales: [[429.5, 88], [407.5, 286], [341, 513], [363.5, 740], [385.5, 938]],
+  returns: [[695.5, 88], [673.5, 286], [607, 513], [629.5, 740], [651.5, 938]],
+}
+const TWO_FACTS_ONE_NUDGED: readonly LaneEdgeInput[] = Object.entries(
+  FACT_ROWS,
+).flatMap(([fact, rows]) =>
+  rows.map(([fromY, toY], i) => ({
+    id: `${fact}-${i}`,
+    fromX: fact === 'sales' ? FACT_RIGHT : 263.4,
+    fromY,
+    toX: DIM_LEFT,
+    toY,
+  })),
+)
+
+// Nine dimensions, the second dragged to leave a 78.7 px gap.
+const NINE_ONE_NEAR: readonly LaneEdgeInput[] = Array.from(
+  { length: 9 },
+  (_, i) => ({
+    ...starRow(`dim_${i + 1}`, 749 + i * 22, DIM_LEFT, 88 + i * 188),
+    ...(i === 1 && { toX: 338.7 }),
+  }),
+)
+
 interface Segment {
   readonly id: string
   readonly x1: number
@@ -328,8 +355,6 @@ describe('assignEdgeLanes', () => {
   })
 })
 
-// Intent: after a table is dragged, its relationship lines keep separate
-// lanes instead of sitting on a neighbour's vertical.
 describe('assignEdgeLanes after a table is dragged', () => {
   it.each([
     ['toward the fact', SHOP_DRAGGED_LEFT],
@@ -337,6 +362,15 @@ describe('assignEdgeLanes after a table is dragged', () => {
   ])('keeps verticals apart with a table dragged %s', (_, edges) => {
     expect(sharedVerticals(edges, 8)).toEqual([])
     expect(countCrossings(edges)).toBe(0)
+  })
+
+  // Neither layout has room for 8 px between all lines; the distance stated
+  // is what its gap can give.
+  it.each([
+    ['one of two facts sharing dimensions', TWO_FACTS_ONE_NUDGED, 7],
+    ['a dimension of a large star', NINE_ONE_NEAR, 4],
+  ])('keeps what room there is after dragging %s', (_, edges, apart) => {
+    expect(sharedVerticals(edges, apart)).toEqual([])
   })
 
   it('turns every line inside its own gap', () => {

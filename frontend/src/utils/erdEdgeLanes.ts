@@ -29,8 +29,9 @@
  * input coordinates, never on input order.
  *
  * Where the shared part is too narrow to hold a merged channel, the channel
- * with fewer edges slides sideways inside its own gap instead. A gap with no
- * free x left keeps its midpoint.
+ * with fewer edges slides sideways inside its own gap instead. When neither
+ * way reaches `MIN_SEPARATION`, both are tried again for less, one px at a
+ * time. Lines can still coincide where not even 1 px can be had.
  *
  * Edges whose two ends sit at the same y draw as a straight line and take
  * no lane. Endpoints shared by two edges (several FKs into one PK column)
@@ -230,24 +231,32 @@ function toChannel(c: Omit<Channel, 'verticals'>): Channel {
   return { ...c, verticals }
 }
 
-function collides(a: readonly Vertical[], b: readonly Vertical[]): boolean {
+function collides(
+  a: readonly Vertical[],
+  b: readonly Vertical[],
+  separation: number,
+): boolean {
   return a.some((p) =>
     b.some(
       (q) =>
         p.top < q.bottom - SPAN_EPSILON &&
         q.top < p.bottom - SPAN_EPSILON &&
-        Math.abs(p.x - q.x) < MIN_SEPARATION - 1e-6,
+        Math.abs(p.x - q.x) < separation - 1e-6,
     ),
   )
 }
 
 /** The two channels as one, or null when their shared span cannot hold it. */
-function mergeChannels(a: Channel, b: Channel): Channel | null {
+function mergeChannels(
+  a: Channel,
+  b: Channel,
+  separation: number,
+): Channel | null {
   const left = Math.max(a.left, b.left)
   const right = Math.min(a.right, b.right)
   const edges = [...a.edges, ...b.edges]
   const needed = Math.min(
-    MIN_SEPARATION,
+    separation,
     MAX_SQUEEZE * laneSpacing(a.left, a.right, a.edges.length),
     MAX_SQUEEZE * laneSpacing(b.left, b.right, b.edges.length),
   )
@@ -263,11 +272,13 @@ function mergeChannels(a: Channel, b: Channel): Channel | null {
 }
 
 /** Merge the first colliding pair that fits; false when there is none. */
-function mergeOnePair(channels: Channel[]): boolean {
+function mergeOnePair(channels: Channel[], separation: number): boolean {
   for (let i = 0; i < channels.length; i += 1) {
     for (let j = i + 1; j < channels.length; j += 1) {
-      if (!collides(channels[i].verticals, channels[j].verticals)) continue
-      const merged = mergeChannels(channels[i], channels[j])
+      const a = channels[i]
+      const b = channels[j]
+      if (!collides(a.verticals, b.verticals, separation)) continue
+      const merged = mergeChannels(a, b, separation)
       if (!merged) continue
       channels[i] = merged
       channels.splice(j, 1)
@@ -282,30 +293,25 @@ function mergeOnePair(channels: Channel[]): boolean {
  * gap. Smallest channels first, so one stray edge moves rather than a whole
  * fan of them.
  */
-function shiftApart(channels: Channel[]): void {
+function shiftApart(channels: Channel[], separation: number): void {
   const bySize = channels
     .map((_, i) => i)
     .sort((a, b) => channels[a].edges.length - channels[b].edges.length)
   for (const i of bySize) {
     const own = channels[i].verticals
     const others = channels.flatMap((c, k) => (k === i ? [] : c.verticals))
-    if (!collides(own, others)) continue
+    if (!collides(own, others, separation)) continue
     const min = channels[i].left + LANE_MARGIN - own[0].x
     const max = channels[i].right - LANE_MARGIN - own[own.length - 1].x
-    const shift = own
+    const moved = own
       .flatMap((v) =>
-        others.flatMap((o) => [
-          o.x - MIN_SEPARATION - v.x,
-          o.x + MIN_SEPARATION - v.x,
-        ]),
+        others.flatMap((o) => [o.x - separation - v.x, o.x + separation - v.x]),
       )
       .filter((s) => s >= min && s <= max)
       .sort((a, b) => Math.abs(a) - Math.abs(b) || a - b)
-      .find(
-        (s) =>
-          !collides(toChannel({ ...channels[i], shift: s }).verticals, others),
-      )
-    if (shift !== undefined) channels[i] = toChannel({ ...channels[i], shift })
+      .map((s) => toChannel({ ...channels[i], shift: channels[i].shift + s }))
+      .find((c) => !collides(c.verticals, others, separation))
+    if (moved) channels[i] = moved
   }
 }
 
@@ -345,8 +351,12 @@ export function assignEdgeLanes(
         shift: 0,
       }),
     )
-  while (mergeOnePair(channels));
-  shiftApart(channels)
+  // Where MIN_SEPARATION cannot be had, ask for one px less at a time, so a
+  // crowded gap still gets close to the most room it can give.
+  for (let separation = MIN_SEPARATION; separation >= 1; separation -= 1) {
+    while (mergeOnePair(channels, separation));
+    shiftApart(channels, separation)
+  }
 
   const lanes = new Map<string, EdgeLane>()
   for (const { left, right, edges: order, merged, shift } of channels) {
@@ -365,8 +375,8 @@ export function assignEdgeLanes(
 /**
  * x of an edge's vertical segment. Lanes are spaced `LANE_SPACING` apart and
  * centred on the gap midpoint, shrinking evenly when the gap (less
- * `LANE_MARGIN` on each side) is too narrow to fit them all. A lane's own
- * `gap` and `shift` override the edge's ends.
+ * `LANE_MARGIN` on each side) is too narrow to fit them all. A lane's `gap`
+ * replaces the edge's ends; its `shift` then moves the resulting x.
  */
 export function laneX(
   lane: EdgeLane | undefined,
