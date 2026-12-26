@@ -345,9 +345,10 @@ export function assignEdgeLanes(
   for (const e of edges) {
     if (Math.abs(e.fromX - e.toX) < 1) continue
     if (Math.abs(e.fromY - e.toY) < STRAIGHT_EPSILON) continue
-    const left = Math.round(Math.min(e.fromX, e.toX))
-    const right = Math.round(Math.max(e.fromX, e.toX))
-    const key = `${left}|${right}`
+    const left = Math.min(e.fromX, e.toX)
+    const right = Math.max(e.fromX, e.toX)
+    // Rounded to group only: collisions are tested where the lines are drawn.
+    const key = `${Math.round(left)}|${Math.round(right)}`
     const gap = gaps.get(key)
     if (gap) gap.edges.push(toChannelEdge(e))
     else gaps.set(key, { left, right, edges: [toChannelEdge(e)] })
