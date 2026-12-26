@@ -47,11 +47,6 @@ export const LANE_SPACING = 14
 export const LANE_MARGIN = 26
 /** Verticals of two channels closer than this (px) read as one line. */
 export const MIN_SEPARATION = 8
-/**
- * A merge may squeeze lanes to this share of their current spacing, so that a
- * channel already tighter than `MIN_SEPARATION` can still take another edge.
- */
-const MAX_SQUEEZE = 0.75
 
 /** Ends closer than this (px) in y count as a straight edge. */
 const STRAIGHT_EPSILON = 1
@@ -214,12 +209,6 @@ function reduceCrossings(
   return order
 }
 
-function laneSpacing(left: number, right: number, count: number): number {
-  if (count < 2) return LANE_SPACING
-  const usable = Math.max(0, right - left - 2 * LANE_MARGIN)
-  return Math.min(LANE_SPACING, usable / (count - 1))
-}
-
 function toChannel(c: Omit<Channel, 'verticals'>): Channel {
   const { left, right, shift } = c
   const count = c.edges.length
@@ -255,13 +244,8 @@ function mergeChannels(
   const left = Math.max(a.left, b.left)
   const right = Math.min(a.right, b.right)
   const edges = [...a.edges, ...b.edges]
-  const needed = Math.min(
-    separation,
-    MAX_SQUEEZE * laneSpacing(a.left, a.right, a.edges.length),
-    MAX_SQUEEZE * laneSpacing(b.left, b.right, b.edges.length),
-  )
   const room = (right - left - 2 * LANE_MARGIN) / (edges.length - 1)
-  if (room < needed) return null
+  if (room < separation) return null
   return toChannel({
     left,
     right,
@@ -280,6 +264,17 @@ function mergeOnePair(channels: Channel[], separation: number): boolean {
       if (!collides(a.verticals, b.verticals, separation)) continue
       const merged = mergeChannels(a, b, separation)
       if (!merged) continue
+      // Not onto a third channel that could then neither join nor be avoided.
+      const strands = channels.some(
+        (c) =>
+          c !== a &&
+          c !== b &&
+          collides(merged.verticals, c.verticals, separation) &&
+          !collides(a.verticals, c.verticals, separation) &&
+          !collides(b.verticals, c.verticals, separation) &&
+          !mergeChannels(merged, c, separation),
+      )
+      if (strands) continue
       channels[i] = merged
       channels.splice(j, 1)
       return true
@@ -387,6 +382,7 @@ export function laneX(
   const right = lane?.gap?.right ?? Math.max(fromX, toX)
   const mid = (left + right) / 2 + (lane?.shift ?? 0)
   if (!lane || lane.count < 2) return mid
-  const spacing = laneSpacing(left, right, lane.count)
+  const usable = Math.max(0, right - left - 2 * LANE_MARGIN)
+  const spacing = Math.min(LANE_SPACING, usable / (lane.count - 1))
   return mid + (lane.index - (lane.count - 1) / 2) * spacing
 }

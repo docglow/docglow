@@ -71,6 +71,25 @@ const NINE_ONE_NEAR: readonly LaneEdgeInput[] = Array.from(
   }),
 )
 
+// Twenty tables pointing at one dimension, the first dragged 82 px left.
+const TWENTY_ONE_PULLED_BACK: readonly LaneEdgeInput[] = Array.from(
+  { length: 20 },
+  (_, i) => ({
+    id: `t${i}`,
+    fromX: i === 0 ? FACT_RIGHT - 82 : FACT_RIGHT,
+    fromY: 62 + i * 188,
+    toX: DIM_LEFT,
+    toY: 1848,
+  }),
+)
+
+// One fact with nine dimensions, five of them dragged; t4 ends 54 px from the
+// fact, where its line can move only 2 px. Each row is [dimension x, y].
+const FIVE_DRAGGED: readonly LaneEdgeInput[] = [
+  [381.2, 510.8], [380, 228], [380, 416], [586.3, 607.3], [314.3, 296.4],
+  [380, 980], [380, 1168], [406.5, 1305], [471.7, 19.4],
+].map(([toX, toY], i) => starRow(`t${i}`, 100 + i * 22, toX, toY))
+
 interface Segment {
   readonly id: string
   readonly x1: number
@@ -371,6 +390,17 @@ describe('assignEdgeLanes after a table is dragged', () => {
     ['a dimension of a large star', NINE_ONE_NEAR, 4],
   ])('keeps what room there is after dragging %s', (_, edges, apart) => {
     expect(sharedVerticals(edges, apart)).toEqual([])
+  })
+
+  it('keeps a line dragged out of a crowded gap clear of the rest', () => {
+    // The other nineteen sit closer than 8 px to each other: no gap for more.
+    const close = sharedVerticals(TWENTY_ONE_PULLED_BACK, 8)
+    expect(close.filter((pair) => pair.split('/').includes('t0'))).toEqual([])
+  })
+
+  it('does not lay a group onto a line that has no room to move', () => {
+    const close = sharedVerticals(FIVE_DRAGGED, 7)
+    expect(close.filter((pair) => pair.split('/').includes('t4'))).toEqual([])
   })
 
   it('turns every line inside its own gap', () => {
