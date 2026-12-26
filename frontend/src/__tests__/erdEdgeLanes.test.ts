@@ -21,6 +21,29 @@ const STAR: readonly LaneEdgeInput[] = [
   { id: 'artikel', fromX: FACT_RIGHT, fromY: 388, toX: DIM_LEFT, toY: 540 },
 ]
 
+// The same star in the running ERD (dbt project, Keys state) after dragging
+// tables: the fact exits at x = 260, each dimension is entered at its
+// table's left edge.
+const starRow = (id: string, fromY: number, toX: number, toY: number) => ({
+  id,
+  fromX: FACT_RIGHT,
+  fromY,
+  toX,
+  toY,
+})
+/** dim_shop_group dragged toward the fact: too near to share a span. */
+const SHOP_DRAGGED_LEFT: readonly LaneEdgeInput[] = [
+  starRow('platform', 425, 380, 88),
+  starRow('shop', 447.5, 340.2, 276),
+  starRow('staat', 469.5, 380, 464),
+  starRow('kalender', 491.5, 380, 652),
+  starRow('artikel', 513.5, 380, 840),
+]
+/** kalender then dragged away from the fact, its turn onto artikel's. */
+const KALENDER_DRAGGED_RIGHT: readonly LaneEdgeInput[] = SHOP_DRAGGED_LEFT.map(
+  (e) => (e.id === 'kalender' ? { ...e, toX: 407.6 } : e),
+)
+
 interface Segment {
   readonly id: string
   readonly x1: number
@@ -95,8 +118,11 @@ function countCrossings(
   return count
 }
 
-/** Pairs of edges whose vertical runs overlap on the same x. */
-function sharedVerticals(edges: readonly LaneEdgeInput[]): string[] {
+/** Pairs of edges whose overlapping vertical runs are within `within` px. */
+function sharedVerticals(
+  edges: readonly LaneEdgeInput[],
+  within = 1e-6,
+): string[] {
   const verticals = routeAll(edges)
     .map((r) => r.vertical)
     .filter((v) => v.y2 - v.y1 > 1e-6)
@@ -105,7 +131,7 @@ function sharedVerticals(edges: readonly LaneEdgeInput[]): string[] {
     for (let j = i + 1; j < verticals.length; j += 1) {
       const a = verticals[i]
       const b = verticals[j]
-      if (Math.abs(a.x1 - b.x1) < 1e-6 && a.y1 < b.y2 && b.y1 < a.y2) {
+      if (Math.abs(a.x1 - b.x1) < within && a.y1 < b.y2 && b.y1 < a.y2) {
         shared.push(`${a.id}/${b.id}`)
       }
     }
@@ -298,6 +324,27 @@ describe('assignEdgeLanes', () => {
       )
       expect(sharedVerticals(edges), `seed ${seed}`).toEqual([])
       expect(countCrossings(edges), `seed ${seed}`).toBe(best)
+    }
+  })
+})
+
+// Intent: after a table is dragged, its relationship lines keep separate
+// lanes instead of sitting on a neighbour's vertical.
+describe('assignEdgeLanes after a table is dragged', () => {
+  it.each([
+    ['toward the fact', SHOP_DRAGGED_LEFT],
+    ['away from the fact', KALENDER_DRAGGED_RIGHT],
+  ])('keeps verticals apart with a table dragged %s', (_, edges) => {
+    expect(sharedVerticals(edges, 8)).toEqual([])
+    expect(countCrossings(edges)).toBe(0)
+  })
+
+  it('turns every line inside its own gap', () => {
+    const lanes = assignEdgeLanes(KALENDER_DRAGGED_RIGHT)
+    for (const e of KALENDER_DRAGGED_RIGHT) {
+      const x = laneX(lanes.get(e.id), e.fromX, e.toX)
+      expect(x, e.id).toBeGreaterThanOrEqual(e.fromX + LANE_MARGIN)
+      expect(x, e.id).toBeLessThanOrEqual(e.toX - LANE_MARGIN)
     }
   })
 })
