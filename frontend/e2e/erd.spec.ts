@@ -31,7 +31,7 @@ async function lineEndOffsets(page: Page, from: KeyColumn, to: KeyColumn) {
   return page.evaluate(
     ([from, to]) => {
       const line = document.querySelector<SVGPathElement>(
-        `[aria-label="Edge from ${from.uid} to ${to.uid}"] path`,
+        `[aria-label="Edge from ${from.uid} to ${to.uid}"] path:not([stroke="transparent"])`,
       )!
       const offset = (length: number, key: KeyColumn) => {
         const end = line.getPointAtLength(length).matrixTransform(line.getScreenCTM()!)
