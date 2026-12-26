@@ -90,6 +90,13 @@ const FIVE_DRAGGED: readonly LaneEdgeInput[] = [
   [380, 980], [380, 1168], [406.5, 1305], [471.7, 19.4],
 ].map(([toX, toY], i) => starRow(`t${i}`, 100 + i * 22, toX, toY))
 
+// One fact with three dimensions, all dragged to 54, 61 and 67 px from it.
+const THREE_DRAGGED_NEAR: readonly LaneEdgeInput[] = [
+  [314, 600],
+  [321, 700],
+  [327, 800],
+].map(([toX, toY], i) => starRow(`t${i}`, 100 + i * 22, toX, toY))
+
 interface Segment {
   readonly id: string
   readonly x1: number
@@ -401,6 +408,10 @@ describe('assignEdgeLanes after a table is dragged', () => {
   it('does not lay a group onto a line that has no room to move', () => {
     const close = sharedVerticals(FIVE_DRAGGED, 7)
     expect(close.filter((pair) => pair.split('/').includes('t4'))).toEqual([])
+  })
+
+  it('keeps lines apart where every dragged table is near the fact', () => {
+    expect(sharedVerticals(THREE_DRAGGED_NEAR, 5)).toEqual([])
   })
 
   it('turns every line inside its own gap', () => {

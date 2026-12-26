@@ -264,14 +264,12 @@ function mergeOnePair(channels: Channel[], separation: number): boolean {
       if (!collides(a.verticals, b.verticals, separation)) continue
       const merged = mergeChannels(a, b, separation)
       if (!merged) continue
-      // Not newly within reach of a third channel it could not also take in.
+      // Not within reach of a third channel it could not also take in.
       const strands = channels.some(
         (c) =>
           c !== a &&
           c !== b &&
           collides(merged.verticals, c.verticals, separation) &&
-          !collides(a.verticals, c.verticals, separation) &&
-          !collides(b.verticals, c.verticals, separation) &&
           !mergeChannels(merged, c, separation),
       )
       if (strands) continue
