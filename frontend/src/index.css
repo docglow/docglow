@@ -90,6 +90,18 @@ body {
 .markdown-body li {
   margin: 0.25em 0;
 }
+.column-description .markdown-body > :first-child { margin-top: 0; }
+.column-description .markdown-body > :last-child { margin-bottom: 0; }
+.column-description .markdown-body ul, .column-description .markdown-body ol {
+  margin: 0.25em 0;
+}
+.column-description .markdown-body li {
+  margin: 0.1em 0;
+}
+/* A wide table scrolls inside the cell instead of running under the lineage badges. */
+.column-description .markdown-body {
+  overflow-x: auto;
+}
 .markdown-body blockquote {
   margin: 0.5em 0;
   padding: 0.25em 1em;
