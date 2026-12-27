@@ -97,16 +97,16 @@ function buildHitAreas(
   from: { x: number; y: number },
   to: { x: number; y: number },
   turnX: number,
-  ends: EdgeEnds | undefined,
+  ends: EdgeEnds,
 ): readonly HitArea[] {
   const beside = (spacing = Infinity) => Math.min(HIT_WIDTH, spacing)
   return [
     {
       d: `M ${from.x} ${from.y} H ${turnX}`,
-      width: beside(ends?.from.spacing),
+      width: beside(ends.from.spacing),
     },
     { d: `M ${turnX} ${from.y} V ${to.y}`, width: HIT_WIDTH },
-    { d: `M ${turnX} ${to.y} H ${to.x}`, width: beside(ends?.to.spacing) },
+    { d: `M ${turnX} ${to.y} H ${to.x}`, width: beside(ends.to.spacing) },
   ]
 }
 
@@ -264,9 +264,10 @@ export function ErdEdge(props: EdgeProps) {
   const path = isSelfRef
     ? buildSelfLoopPath(fromAnchor, toAnchor)
     : buildOrthogonalPath(fromAnchor, toAnchor, turnX)
-  const hitAreas = isSelfRef
-    ? [{ d: path, width: HIT_WIDTH }]
-    : buildHitAreas(fromAnchor, toAnchor, turnX, ends)
+  const hitAreas =
+    ends && !isSelfRef
+      ? buildHitAreas(fromAnchor, toAnchor, turnX, ends)
+      : [{ d: path, width: HIT_WIDTH }]
 
   // Thinner past about a dozen edges, so a gap stays between their ends.
   const spacing = Math.min(

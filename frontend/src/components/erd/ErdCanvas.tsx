@@ -214,6 +214,7 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
   // active payload — `_default_` if no payload (e.g. early-mount or tests).
   const projectData = useProjectStore((s) => s.data)
   const projectKey = useMemo(() => getProjectKey(projectData), [projectData])
+  const separateEnds = projectData?.ui?.erd?.line_ends !== 'shared'
   // Standalone mode: subscribe to persisted overrides for THIS project.
   // Subgraph mode: ignore persisted overrides — drag works during the session
   // via `subgraphPositionOverrides` (local state) and reverts on tab switch.
@@ -456,15 +457,17 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
     const lanes = assignEdgeLanes(
       routed.filter((r) => !r.isSelfLoop).map((r) => r.anchors),
     )
-    const ends = assignEdgeEnds(
-      routed.map((r) => r.anchors),
-      lanes,
-    )
+    const ends = separateEnds
+      ? assignEdgeEnds(
+          routed.map((r) => r.anchors),
+          lanes,
+        )
+      : undefined
     return routed.map(({ rel, handles }) => ({
       rel,
       handles,
       lane: lanes.get(rel.id),
-      ends: ends.get(rel.id),
+      ends: ends?.get(rel.id),
     }))
   }, [
     relationships,
@@ -473,6 +476,7 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
     projectOverrides,
     effectiveStates,
     keyColumnSets,
+    separateEnds,
   ])
 
   const rfEdges = useMemo<Edge[]>(

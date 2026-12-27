@@ -520,8 +520,9 @@ def context_to_dict(ctx: PipelineContext) -> dict[str, Any]:
             },
         },
     }
-    # DOC-214: serialize relationships only when ERD is enabled. Byte-identical
+    # DOC-214: serialize ERD data only when ERD is enabled. Byte-identical
     # payload commitment when --enable-erd is off (see plan R4).
     if ctx.enable_erd:
         result["relationships"] = ctx.relationships
+        result["ui"]["erd"] = {"line_ends": ctx.ui_config.erd.line_ends}
     return result
