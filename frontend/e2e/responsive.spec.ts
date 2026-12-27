@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/site'
 
 test.describe('Responsive Layout', () => {
   test('desktop layout shows sidebar', async ({ page }) => {
@@ -9,23 +9,17 @@ test.describe('Responsive Layout', () => {
     await expect(sidebar).toBeVisible()
   })
 
-  test('overview stat cards render on narrow viewport', async ({ page }) => {
+  test('overview heading renders on narrow viewport', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 })
     await page.goto('/')
 
-    // Main content should be visible
-    const main = page.locator('main')
-    await expect(main).toBeVisible()
-
-    // Project name heading should be visible
-    await expect(page.locator('h1')).toContainText('jaffle_shop')
+    await expect(page.getByRole('heading', { name: 'jaffle_shop' })).toBeVisible()
   })
 
   test('model page is usable on tablet viewport', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 1024 })
     await page.goto('/#/model/model.jaffle_shop.orders')
 
-    // Model name and tabs should be visible
     await expect(page.locator('h1')).toContainText('orders')
     const main = page.locator('main')
     await expect(main.getByRole('button', { name: /Columns/ })).toBeVisible()

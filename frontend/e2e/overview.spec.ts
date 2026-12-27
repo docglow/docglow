@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/site'
 
 test.describe('Overview Page', () => {
   test.beforeEach(async ({ page }) => {
@@ -48,6 +48,7 @@ test.describe('Overview Page', () => {
     const segment = map.getByRole('button').first()
     await segment.click()
     await expect(segment).toHaveAttribute('aria-expanded', 'true')
+    await expect(map.getByRole('button', { name: 'raw_customers' })).toBeVisible()
   })
 
   test('shows starting points that open lineage pinned to the model', async ({ page }) => {
@@ -59,9 +60,11 @@ test.describe('Overview Page', () => {
 
   test('states health as outstanding work, not a letter grade', async ({ page }) => {
     const strip = page.getByRole('button', { name: /Project health/ })
-    await expect(strip).toBeVisible()
-    // The grade belongs on the Health page, where the reader opted into it.
-    await expect(strip).not.toContainText('/100')
+    // Of the site data's 112 columns, 13 are tested and 23 described. The whole
+    // text is matched because the grade belongs on the Health page (DOC-298).
+    await expect(strip).toHaveText(
+      /^99 columns with no test\s*·\s*89 columns missing descriptions\s*Project health\s*→$/,
+    )
   })
 
   test('health strip navigates to the health page', async ({ page }) => {
@@ -70,6 +73,7 @@ test.describe('Overview Page', () => {
   })
 
   test('does not show a model table until a tag filter is applied', async ({ page }) => {
+    await expect(page.locator('h1')).toHaveText('jaffle_shop')
     await expect(page.locator('table')).toHaveCount(0)
   })
 

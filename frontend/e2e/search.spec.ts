@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/site'
 
 test.describe('Search', () => {
   test.beforeEach(async ({ page }) => {
@@ -15,12 +15,7 @@ test.describe('Search', () => {
     await page.getByText('Search...').click()
     const searchInput = page.getByPlaceholder('Search models, columns, sources...')
     await searchInput.fill('order')
-    // Wait for Fuse.js search results
-    await page.waitForTimeout(300)
-    // Should show result items
-    const resultItems = page.locator('ul li')
-    const count = await resultItems.count()
-    expect(count).toBeGreaterThan(0)
+    await expect(page.locator('ul li').getByText('stg_orders', { exact: true })).toBeVisible()
   })
 
   test('closes search modal with Escape', async ({ page }) => {
@@ -35,11 +30,7 @@ test.describe('Search', () => {
     await page.getByText('Search...').click()
     const searchInput = page.getByPlaceholder('Search models, columns, sources...')
     await searchInput.fill('customers')
-    await page.waitForTimeout(300)
-    // Click first result
-    const firstResult = page.locator('ul li button').first()
-    await firstResult.click()
-    // Should navigate to a model or source page
-    await expect(page).toHaveURL(/#\/(model|source)\//)
+    await page.locator('ul li button').filter({ hasText: 'stg_customers' }).click()
+    await expect(page).toHaveURL(/#\/model\/model\.jaffle_shop\.stg_customers$/)
   })
 })
