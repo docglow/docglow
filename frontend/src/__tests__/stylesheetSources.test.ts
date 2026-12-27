@@ -29,7 +29,7 @@ async function filesReadForStylesheet(): Promise<string[]> {
   return watched
     .filter((file) => statSync(file, { throwIfNoEntry: false })?.isFile())
     .map((file) => relative(frontend, file))
-    .filter((file) => !file.startsWith('node_modules/'))
+    .filter((file) => !file.includes('node_modules/'))
 }
 
 describe('shipped stylesheet', () => {
