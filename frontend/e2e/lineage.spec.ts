@@ -6,7 +6,8 @@ const RAW_ORDERS = 'source.jaffle_shop.ecom.raw_orders'
 const node = (page: Page, uid: string) => page.getByTestId(`rf__node-${uid}`)
 
 test.describe('Lineage Page', () => {
-  // GitHub #72: the page opens on a model picker; the graph appears once a model is pinned.
+  // The page has opened on a model picker since e5d709f. GitHub #72 made a pick pin
+  // the model, so that several can share one graph.
   test('opens on a model picker with the project totals', async ({ page }) => {
     await page.goto('/#/lineage')
     const main = page.locator('main')
@@ -34,7 +35,7 @@ test.describe('Lineage Page', () => {
     await expect(node(page, ORDERS)).toHaveCount(0)
   })
 
-  // README, "Interactive lineage explorer": the graph can be explored, zoom included.
+  // docs/migrating-from-dbt-docs.md, "Interactive lineage graph": the graph can be zoomed.
   test('zoom controls move the outer nodes out of view and back', async ({ page }) => {
     await page.goto(`/#/lineage?pins=${ORDERS}`)
     const control = (name: string) => page.locator('main').getByRole('button', { name })
