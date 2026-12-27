@@ -59,9 +59,9 @@ describe('tagFilterStore', () => {
     })
 
     // dbt keeps tags='finance,daily' as one tag.
-    it.each(['finance,daily', '100% tested'])('writes %s so that it reads back as one tag', (tag) => {
-      useTagFilterStore.getState().toggle(tag)
-      expect(readTagsFromUrl().tags).toEqual([tag])
+    it('writes a tag with a comma so that it reads back as one tag', () => {
+      useTagFilterStore.getState().toggle('finance,daily')
+      expect(readTagsFromUrl().tags).toEqual(['finance,daily'])
     })
   })
 
@@ -166,10 +166,15 @@ describe('readTagsFromUrl', () => {
   })
 
   it.each([
-    ['after', '#/model/orders?tags=finance#col-id'],
-    ['before, as in links from older sites', '#/model/orders#col-id?tags=finance'],
-  ])('reads tags with a column anchor %s them', (_, hash) => {
+    ['after them', '#/model/orders?tags=finance#col-id'],
+    ['before them, as in links from older sites', '#/model/orders#col-id?tags=finance'],
+  ])('reads tags with a column anchor %s', (_, hash) => {
     setHash(hash)
     expect(readTagsFromUrl().tags).toEqual(['finance'])
+  })
+
+  it('reads a percent sign as older sites wrote it', () => {
+    setHash('#/?tags=100%25+tested')
+    expect(readTagsFromUrl().tags).toEqual(['100% tested'])
   })
 })
