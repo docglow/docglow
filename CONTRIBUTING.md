@@ -163,11 +163,16 @@ pytest -m unit
 # Only lineage tests
 pytest tests/lineage/
 
-# Frontend E2E tests (requires built frontend + running server)
-cd frontend && npm run test:e2e
+# Frontend E2E tests, against the last frontend build
+cd frontend
+npx playwright install chromium   # once
+npm run build
+npm run test:e2e
 ```
 
 Test fixtures live in `tests/fixtures/` and contain Jaffle Shop dbt artifacts. The `conftest.py` provides path fixtures for these.
+
+The E2E tests start their own preview server and don't need a generated site. Specs import `test` and `expect` from `frontend/e2e/fixtures/site.ts`, which serves the checked-in `frontend/e2e/fixtures/docglow-data.json` to every page.
 
 ## Building the Frontend
 

@@ -1,7 +1,8 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/site'
 
 const EXPOSURE_ID = 'exposure.jaffle_shop.executive_orders_dashboard'
 
+// GitHub #120: an exposure opens on its own page.
 test.describe('Exposure Detail Page', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/')
@@ -18,7 +19,7 @@ test.describe('Exposure Detail Page', () => {
   })
 
   test('shows the maturity badge', async ({ page }) => {
-    await expect(page.getByTitle('Exposure maturity')).toContainText('high')
+    await expect(page.getByTitle(/^Maturity is declared by the exposure's author/)).toHaveText('high')
   })
 
   test('shows type and owner metadata', async ({ page }) => {
@@ -42,6 +43,8 @@ test.describe('Exposure Detail Page', () => {
   test('renders the lineage context subgraph', async ({ page }) => {
     const main = page.locator('main')
     await expect(main.getByRole('heading', { name: 'Lineage Context' })).toBeVisible()
+    await expect(main.getByTestId(`rf__node-${EXPOSURE_ID}`)).toBeVisible()
+    await expect(main.getByTestId('rf__node-model.jaffle_shop.orders')).toBeVisible()
   })
 })
 

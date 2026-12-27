@@ -1,17 +1,12 @@
-import { readFileSync } from 'node:fs'
-import { test, expect, type Page } from '@playwright/test'
-
-const fixture = JSON.parse(
-  readFileSync(new URL('./fixtures/docglow-data.json', import.meta.url), 'utf-8'),
-)
+import { test, expect, serveSiteData, siteData, type Page } from './fixtures/site'
 
 const LONG_MODEL = 'fact_orders_by_supplier_over_time_by_state_and_segment'
 const LONG_COLUMN = 'customer_lifetime_value_in_usd_after_refunds'
 const COLUMN = 'order_id'
 
 async function openModelWithLongBadge(page: Page, lineageBadge: Record<string, unknown>) {
-  const data = {
-    ...fixture,
+  await serveSiteData(page, {
+    ...siteData,
     ui: { lineage_badge: { abbreviation: 'middle', max_model_chars: 30, max_column_chars: 22, ...lineageBadge } },
     column_lineage: {
       'model.jaffle_shop.orders': {
@@ -29,12 +24,7 @@ async function openModelWithLongBadge(page: Page, lineageBadge: Record<string, u
         ],
       },
     },
-  }
-  await page.route('**/docglow-data.json', route => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify(data),
-  }))
+  })
   await page.goto('/#/model/model.jaffle_shop.orders')
   const row = page.locator(`tr[id="col-${COLUMN}"]`)
   const badge = row.locator('button').filter({ hasText: '…' })

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/site'
 
 test.describe('Source Detail Page', () => {
   test.beforeEach(async ({ page }) => {
@@ -14,8 +14,7 @@ test.describe('Source Detail Page', () => {
   })
 
   test('displays source name', async ({ page }) => {
-    await expect(page.locator('h1')).toBeVisible()
-    await expect(page.locator('h1')).toContainText('raw_customers')
+    await expect(page.locator('h1')).toHaveText('ecom.raw_customers')
   })
 
   test('shows columns heading and table', async ({ page }) => {
@@ -26,8 +25,8 @@ test.describe('Source Detail Page', () => {
 
   test('shows source metadata', async ({ page }) => {
     const main = page.locator('main')
-    await expect(main).toBeVisible()
-    await expect(page.locator('h1')).toContainText('raw_customers')
+    await expect(main.getByText('jaffle_shop.raw', { exact: true })).toBeVisible()
+    await expect(main.getByText('One record per person who has purchased one or more items')).toBeVisible()
   })
 })
 

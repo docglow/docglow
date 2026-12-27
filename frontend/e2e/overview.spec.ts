@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/site'
 
 test.describe('Overview Page', () => {
   test.beforeEach(async ({ page }) => {
@@ -48,6 +48,7 @@ test.describe('Overview Page', () => {
     const segment = map.getByRole('button').first()
     await segment.click()
     await expect(segment).toHaveAttribute('aria-expanded', 'true')
+    await expect(map.getByRole('button', { name: 'raw_customers' })).toBeVisible()
   })
 
   test('shows starting points that open lineage pinned to the model', async ({ page }) => {
@@ -70,6 +71,7 @@ test.describe('Overview Page', () => {
   })
 
   test('does not show a model table until a tag filter is applied', async ({ page }) => {
+    await expect(page.locator('h1')).toHaveText('jaffle_shop')
     await expect(page.locator('table')).toHaveCount(0)
   })
 

@@ -1,13 +1,10 @@
-import { readFileSync } from 'node:fs'
-import { test, expect, type Locator, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from './fixtures/site'
 
-// Serve the checked-in fixture so the spec doesn't depend on a generated
-// docglow-data.json being present in dist/. Its relationships are the ones
-// `docglow generate --enable-erd` writes for examples/jaffle-shop:
+// The site data's relationships are the ones `docglow generate --enable-erd`
+// writes for examples/jaffle-shop:
 //   order_items.order_id     → orders.order_id
 //   orders.customer_id       → stg_customers.customer_id
 //   stg_order_items.order_id → stg_orders.order_id
-const fixture = readFileSync(new URL('./fixtures/docglow-data.json', import.meta.url), 'utf-8')
 
 const ORDERS = 'model.jaffle_shop.orders'
 const ORDER_ITEMS = 'model.jaffle_shop.order_items'
@@ -51,14 +48,6 @@ async function lineEndOffsets(page: Page, from: KeyColumn, to: KeyColumn) {
 }
 
 test.describe('ERD Page', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.route('**/docglow-data.json', route => route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: fixture,
-    }))
-  })
-
   // DOC-222: the ERD opens on a landing screen; picking a model focuses the canvas on it.
   test('opens the focused canvas from the sidebar through a suggested model', async ({ page }) => {
     await page.goto('/#/')
