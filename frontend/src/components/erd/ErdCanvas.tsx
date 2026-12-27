@@ -229,12 +229,10 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
   const [draggedPositions, setDraggedPositions] = useState<
     Readonly<Record<string, ErdNodePosition>>
   >({})
+  const savedPositions = isSubgraph ? EMPTY_OVERRIDES : persistedOverrides
   const projectOverrides = useMemo(
-    () =>
-      isSubgraph
-        ? draggedPositions
-        : { ...persistedOverrides, ...draggedPositions },
-    [isSubgraph, persistedOverrides, draggedPositions],
+    () => ({ ...savedPositions, ...draggedPositions }),
+    [savedPositions, draggedPositions],
   )
   // Table sizes as React Flow measured them. The minimap leaves out any node
   // that doesn't carry its size.
@@ -321,13 +319,12 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
   // `effectiveStates` above). Position lives on the wrapping container.
   // U2: a persisted drag-override (if any) takes precedence over the
   // computed default position.
-  const rfNodes = useMemo<Node[]>(() => {
+  const restingNodes = useMemo<Node[]>(() => {
     return modelUids
       .map((uid) => {
         const computed = positions[uid]
         if (!computed) return null
-        const override = projectOverrides[uid]
-        const pos = override ?? computed
+        const pos = savedPositions[uid] ?? computed
         const node: Node = {
           id: uid,
           type: 'erdTable',
@@ -353,11 +350,22 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
     models,
     relationships,
     positions,
-    projectOverrides,
+    savedPositions,
     measuredSizes,
     selectedNodeId,
     effectiveStates,
   ])
+
+  // React Flow redraws every node whose object is new, so a drag step may only
+  // replace the tables that were dragged.
+  const rfNodes = useMemo<Node[]>(
+    () =>
+      restingNodes.map((node) => {
+        const position = draggedPositions[node.id]
+        return position ? { ...node, position } : node
+      }),
+    [restingNodes, draggedPositions],
+  )
 
   // Line ends come from the measured place of each column's handle. React Flow
   // measures a table again when its size changes, which misses one key column
@@ -665,7 +673,7 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
             >
               <Controls showInteractive={false} />
               <MiniMap
-                nodeColor={() => '#2563eb'}
+                nodeColor="#2563eb"
                 maskColor="rgba(0,0,0,0.15)"
                 pannable
                 zoomable
