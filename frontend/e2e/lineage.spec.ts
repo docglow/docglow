@@ -1,11 +1,55 @@
-import { test, expect, type Page } from './fixtures/site'
+import { test, expect, type Locator, type Page } from './fixtures/site'
 
 const ORDERS = 'model.jaffle_shop.orders'
 const RAW_ORDERS = 'source.jaffle_shop.ecom.raw_orders'
+const DASHBOARD = 'exposure.jaffle_shop.executive_orders_dashboard'
 
 const node = (page: Page, uid: string) => page.getByTestId(`rf__node-${uid}`)
 // By type, because the layer bands behind the graph are nodes to React Flow too.
 const drawnNodes = (page: Page) => page.getByTestId(/^rf__node-(model|source|exposure)\./)
+
+/** Each element's center, as a share of the width and height they span together. */
+async function places(elements: Locator) {
+  const centers = await elements.evaluateAll((els) =>
+    els.map((el) => {
+      const box = el.getBoundingClientRect()
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    }),
+  )
+  const shares = (axis: 'x' | 'y') => {
+    const values = centers.map((center) => center[axis])
+    const start = Math.min(...values)
+    const span = Math.max(...values) - start
+    return values.map((value) => (value - start) / span)
+  }
+  return { x: shares('x'), y: shares('y') }
+}
+
+// The minimap gives the overview of a graph too large to read at once, so it shows
+// every node the graph draws, on each of the views that draw one.
+test.describe('Lineage minimap', () => {
+  const views = [
+    { view: 'the Lineage page', path: `/#/lineage?pins=${ORDERS}` },
+    { view: "a model's Lineage tab", path: `/#/model/${ORDERS}`, tab: 'Lineage' },
+    { view: "an exposure's Lineage Context", path: `/#/exposure/${DASHBOARD}` },
+  ]
+
+  for (const { view, path, tab } of views) {
+    test(`shows every node where the graph has it on ${view}`, async ({ page }) => {
+      await page.goto(path)
+      if (tab) await page.locator('main').getByRole('button', { name: tab, exact: true }).click()
+      await expect(node(page, ORDERS)).toBeVisible()
+
+      const shapes = page.locator('.react-flow__minimap-node')
+      await expect(shapes).toHaveCount(await drawnNodes(page).count())
+      const onMinimap = await places(shapes)
+      const onGraph = await places(drawnNodes(page))
+      for (const axis of ['x', 'y'] as const) {
+        onGraph[axis].forEach((share, i) => expect(onMinimap[axis][i]).toBeCloseTo(share, 3))
+      }
+    })
+  }
+})
 
 test.describe('Lineage Page', () => {
   // The page has opened on a model picker since e5d709f. GitHub #72 made a pick pin
