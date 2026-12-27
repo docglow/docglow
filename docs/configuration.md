@@ -80,6 +80,8 @@ ui:
     max_model_chars: 30           # Max chars before the model name is shortened
     max_column_chars: 22          # Max chars before the column name is shortened
     hover_detail: inline          # inline | panel
+  erd:
+    line_ends: separate           # separate | shared. See docs/erd.md
 ```
 
 ## Theme

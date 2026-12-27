@@ -19,6 +19,12 @@
  * `utils/erdEdgeLanes.ts`), so edges sharing a gap each get their own
  * vertical segment instead of merging into one trunk.
  *
+ * Ends: edges into the same key column end a few px apart, at `data.ends`
+ * (see `utils/erdEdgeEnds.ts`). Beside a close neighbour the line, its glyphs
+ * and its click area all shrink to fit the space it has. With
+ * `ui.erd.line_ends: shared` there are no `data.ends`, and they all end on the
+ * anchor at full size.
+ *
  * Special cases:
  *   - Self-referential FK (`from_unique_id === to_unique_id`): curved Bezier
  *     loop instead of an orthogonal H-V-H path. Glyphs suppressed because the
@@ -31,6 +37,7 @@
 import { useCallback } from 'react'
 import { Position, type EdgeProps } from '@xyflow/react'
 import type { ErdEndpoint, ErdRelationship, ErdStatus } from '../../types'
+import type { EdgeEnds } from '../../utils/erdEdgeEnds'
 import { laneX, type EdgeLane } from '../../utils/erdEdgeLanes'
 
 export interface ErdEdgeData {
@@ -38,9 +45,14 @@ export interface ErdEdgeData {
   readonly selected?: boolean
   /**
    * This edge's vertical lane within its channel, assigned by `ErdCanvas`
-   * via `assignEdgeLanes`. Absent → turn at the gap midpoint.
+   * via `assignEdgeLanes`. Absent → turn at `ends.stepX` or the gap midpoint.
    */
   readonly lane?: EdgeLane
+  /**
+   * Where the edge ends relative to its anchors, assigned by `ErdCanvas` via
+   * `assignEdgeEnds`. Absent → on the anchors.
+   */
+  readonly ends?: EdgeEnds
 }
 
 const STATUS_COLOR: Record<ErdStatus, string> = {
@@ -62,14 +74,42 @@ const GLYPH_OFFSET = 10
 const GLYPH_HALF = 5
 /** Radius of the open circle in `zero_or_*` glyphs. */
 const GLYPH_CIRCLE_R = 3
+/** Width of the invisible paths that take an edge's clicks. */
+const HIT_WIDTH = 14
+
+interface HitArea {
+  readonly d: string
+  readonly width: number
+}
 
 function buildOrthogonalPath(
   from: { x: number; y: number },
   to: { x: number; y: number },
-  lane: EdgeLane | undefined,
+  turnX: number,
 ): string {
-  const turnX = laneX(lane, from.x, to.x)
   return `M ${from.x} ${from.y} H ${turnX} V ${to.y} H ${to.x}`
+}
+
+/**
+ * Click areas along an orthogonal path. A stretch that runs beside another
+ * edge's gets only the space halfway to it, so that a click lands on the edge
+ * under the pointer and not on whichever was drawn last.
+ */
+function buildHitAreas(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  turnX: number,
+  ends: EdgeEnds,
+): readonly HitArea[] {
+  const beside = (spacing = Infinity) => Math.min(HIT_WIDTH, spacing)
+  return [
+    {
+      d: `M ${from.x} ${from.y} H ${turnX}`,
+      width: beside(ends.from.spacing),
+    },
+    { d: `M ${turnX} ${from.y} V ${to.y}`, width: HIT_WIDTH },
+    { d: `M ${turnX} ${to.y} H ${to.x}`, width: beside(ends.to.spacing) },
+  ]
 }
 
 function buildSelfLoopPath(
@@ -88,10 +128,24 @@ interface CrowsFootProps {
   readonly anchor: { readonly x: number; readonly y: number }
   readonly side: 'left' | 'right'
   readonly stroke: string
+  /** px to the neighbouring edge's end, when this one is not alone. */
+  readonly spacing?: number
   readonly opacity?: number
 }
 
-function CrowsFoot({ endpoint, anchor, side, stroke, opacity = 1 }: CrowsFootProps) {
+function CrowsFoot({
+  endpoint,
+  anchor,
+  side,
+  stroke,
+  spacing = Infinity,
+  opacity = 1,
+}: CrowsFootProps) {
+  // Neighbouring glyphs may touch but not overlap, or a bar would strike
+  // through the circle beside it.
+  const half = Math.min(GLYPH_HALF, spacing / 2)
+  const circleR = Math.min(GLYPH_CIRCLE_R, spacing / 2)
+  const glyphStroke = Math.min(1.5, spacing * 0.3)
   const dir = side === 'right' ? 1 : -1
   const innerX = anchor.x + dir * GLYPH_OFFSET
   const outerX = anchor.x + dir * GLYPH_OFFSET * 2
@@ -115,11 +169,11 @@ function CrowsFoot({ endpoint, anchor, side, stroke, opacity = 1 }: CrowsFootPro
         <line
           key={key}
           x1={x}
-          y1={anchor.y - GLYPH_HALF}
+          y1={anchor.y - half}
           x2={x}
-          y2={anchor.y + GLYPH_HALF}
+          y2={anchor.y + half}
           stroke={stroke}
-          strokeWidth={1.5}
+          strokeWidth={glyphStroke}
           opacity={opacity}
           strokeLinecap="round"
         />
@@ -131,22 +185,22 @@ function CrowsFoot({ endpoint, anchor, side, stroke, opacity = 1 }: CrowsFootPro
           key={key}
           cx={x}
           cy={anchor.y}
-          r={GLYPH_CIRCLE_R}
+          r={circleR}
           fill="var(--bg, #fff)"
           stroke={stroke}
-          strokeWidth={1.5}
+          strokeWidth={glyphStroke}
           opacity={opacity}
         />
       )
     }
     // Fork: vertex at `x` (= innerX, back from the table along the line);
     // three prongs converge AT the table edge (`anchor.x`) with vertical
-    // spread `± GLYPH_HALF`. The foot opens toward the table.
+    // spread `± half`. The foot opens toward the table.
     return (
-      <g key={key} stroke={stroke} strokeWidth={1.25} opacity={opacity} fill="none">
-        <line x1={x} y1={anchor.y} x2={anchor.x} y2={anchor.y - GLYPH_HALF} />
+      <g key={key} stroke={stroke} strokeWidth={Math.min(1.25, glyphStroke)} opacity={opacity} fill="none">
+        <line x1={x} y1={anchor.y} x2={anchor.x} y2={anchor.y - half} />
         <line x1={x} y1={anchor.y} x2={anchor.x} y2={anchor.y} />
-        <line x1={x} y1={anchor.y} x2={anchor.x} y2={anchor.y + GLYPH_HALF} />
+        <line x1={x} y1={anchor.y} x2={anchor.x} y2={anchor.y + half} />
       </g>
     )
   }
@@ -201,15 +255,28 @@ export function ErdEdge(props: EdgeProps) {
     ? GHOST_COLOR
     : (rel ? (STATUS_COLOR[rel.status] ?? STATUS_COLOR.none) : STATUS_COLOR.none)
   const stroke = selected ? SELECTED_COLOR : baseStroke
-  const strokeWidth = selected ? 2 : 1.25
   const dasharray = isGhost ? '4 4' : undefined
 
-  const fromAnchor = { x: sourceX, y: sourceY }
-  const toAnchor = { x: targetX, y: targetY }
+  const ends = edgeData?.ends
+  const fromAnchor = { x: sourceX, y: sourceY + (ends?.from.offset ?? 0) }
+  const toAnchor = { x: targetX, y: targetY + (ends?.to.offset ?? 0) }
 
+  const turnX =
+    ends?.stepX ?? laneX(edgeData?.lane, fromAnchor.x, toAnchor.x)
   const path = isSelfRef
     ? buildSelfLoopPath(fromAnchor, toAnchor)
-    : buildOrthogonalPath(fromAnchor, toAnchor, edgeData?.lane)
+    : buildOrthogonalPath(fromAnchor, toAnchor, turnX)
+  const hitAreas =
+    ends && !isSelfRef
+      ? buildHitAreas(fromAnchor, toAnchor, turnX, ends)
+      : [{ d: path, width: HIT_WIDTH }]
+
+  // Thinner past about a dozen edges, so a gap stays between their ends.
+  const spacing = Math.min(
+    ends?.from.spacing ?? Infinity,
+    ends?.to.spacing ?? Infinity,
+  )
+  const strokeWidth = selected ? 2 : Math.min(1.25, spacing * 0.6)
 
   const fromSide = positionToSide(sourcePosition)
   const toSide = positionToSide(targetPosition)
@@ -232,8 +299,16 @@ export function ErdEdge(props: EdgeProps) {
       style={{ pointerEvents: 'auto', cursor: 'pointer' }}
       onClick={handleClick}
     >
-      {/* Wide invisible hit-path for click target. */}
-      <path d={path} stroke="transparent" strokeWidth={14} fill="none" />
+      {/* Wide invisible hit-paths for click target. */}
+      {hitAreas.map(({ d, width }) => (
+        <path
+          key={d}
+          d={d}
+          stroke="transparent"
+          strokeWidth={width}
+          fill="none"
+        />
+      ))}
       {/* Visible edge line. */}
       <path
         d={path}
@@ -262,6 +337,7 @@ export function ErdEdge(props: EdgeProps) {
             endpoint={rel.child_endpoint}
             anchor={toAnchor}
             side={toSide}
+            spacing={ends?.to.spacing}
             stroke={stroke}
           />
           {/* parent's POV (e.g. "one or many children") drawn at the child end */}
@@ -269,6 +345,7 @@ export function ErdEdge(props: EdgeProps) {
             endpoint={rel.parent_endpoint}
             anchor={fromAnchor}
             side={fromSide}
+            spacing={ends?.from.spacing}
             stroke={stroke}
           />
         </>

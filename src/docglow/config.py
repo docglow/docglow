@@ -104,9 +104,18 @@ class LineageBadgeConfig:
     hover_detail: str = "inline"  # inline | panel
 
 
+ERD_LINE_ENDS = ("separate", "shared")
+
+
+@dataclass(frozen=True)
+class ErdUiConfig:
+    line_ends: str = "separate"  # separate | shared
+
+
 @dataclass(frozen=True)
 class UiConfig:
     lineage_badge: LineageBadgeConfig = field(default_factory=LineageBadgeConfig)
+    erd: ErdUiConfig = field(default_factory=ErdUiConfig)
 
 
 @dataclass(frozen=True)
@@ -303,12 +312,38 @@ def _build_config_from_dict(raw: dict[str, Any]) -> DocglowConfig:
 
 def _build_ui_config(raw: dict[str, Any]) -> UiConfig:
     """Parse the ``ui`` section of docglow.yml into a UiConfig."""
-    if not isinstance(raw, dict) or not raw:
+    if not isinstance(raw, dict):
         return UiConfig()
 
-    badge_raw = raw.get("lineage_badge", {})
-    if not isinstance(badge_raw, dict) or not badge_raw:
-        return UiConfig()
+    return UiConfig(
+        lineage_badge=_build_lineage_badge_config(raw.get("lineage_badge")),
+        erd=_build_erd_ui_config(raw.get("erd")),
+    )
+
+
+def _build_erd_ui_config(raw: Any) -> ErdUiConfig:
+    """Parse the ``ui.erd`` section of docglow.yml."""
+    default = ErdUiConfig()
+    if not isinstance(raw, dict):
+        return default
+
+    line_ends = raw.get("line_ends", default.line_ends)
+    if line_ends not in ERD_LINE_ENDS:
+        logger.warning(
+            "Invalid ui.erd.line_ends %r — expected one of %s; using %r",
+            line_ends,
+            ERD_LINE_ENDS,
+            default.line_ends,
+        )
+        return default
+
+    return ErdUiConfig(line_ends=line_ends)
+
+
+def _build_lineage_badge_config(badge_raw: Any) -> LineageBadgeConfig:
+    """Parse the ``ui.lineage_badge`` section of docglow.yml."""
+    if not isinstance(badge_raw, dict):
+        return LineageBadgeConfig()
 
     abbreviation = badge_raw.get("abbreviation", "smart")
     if abbreviation not in LINEAGE_BADGE_ABBREVIATIONS:
@@ -335,13 +370,11 @@ def _build_ui_config(raw: dict[str, Any]) -> UiConfig:
         badge_raw.get("max_column_chars"), default=22, name="ui.lineage_badge.max_column_chars"
     )
 
-    return UiConfig(
-        lineage_badge=LineageBadgeConfig(
-            abbreviation=abbreviation,
-            max_model_chars=max_model_chars,
-            max_column_chars=max_column_chars,
-            hover_detail=hover_detail,
-        )
+    return LineageBadgeConfig(
+        abbreviation=abbreviation,
+        max_model_chars=max_model_chars,
+        max_column_chars=max_column_chars,
+        hover_detail=hover_detail,
     )
 
 

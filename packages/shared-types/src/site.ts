@@ -46,8 +46,16 @@ export interface LineageBadgeConfig {
   readonly hover_detail?: LineageBadgeHoverDetail;
 }
 
+export type ErdLineEnds = "separate" | "shared";
+
+export interface ErdUiConfig {
+  readonly line_ends: ErdLineEnds;
+}
+
 export interface UiConfig {
   readonly lineage_badge: LineageBadgeConfig;
+  /** Only present when the site was generated with the ERD enabled. */
+  readonly erd?: ErdUiConfig;
 }
 
 export interface DocglowData {

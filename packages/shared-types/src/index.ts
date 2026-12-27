@@ -78,6 +78,8 @@ export type {
   AiHealthSummary,
   DocglowData,
   DocglowMetadata,
+  ErdLineEnds,
+  ErdUiConfig,
   HostedFeatures,
   LineageBadgeAbbreviation,
   LineageBadgeConfig,

@@ -136,4 +136,36 @@ test.describe('ERD Page', () => {
     await expect(keyColumn).toHaveCount(0)
     await expect(otherColumn).toHaveCount(0)
   })
+
+  // Asked for on #194: `ui.erd.line_ends: shared` turns separate line ends off.
+  // In Compact both of orders' lines attach to the middle of its side, so
+  // moving stg_customers past its left side brings the two together there.
+  for (const [setting, apart] of [['separate', 8], ['shared', 0]] as const) {
+    test(`lines that attach to one point end ${apart} px apart with line_ends ${setting}`, async ({ page }) => {
+      const data = JSON.parse(fixture)
+      data.ui = { ...data.ui, erd: { line_ends: setting } }
+      await page.route('**/docglow-data.json', route => route.fulfill({ json: data }))
+      await page.goto(`/#/erd?focus=${ORDERS}`)
+      await page.getByRole('group', { name: 'Node state' }).getByRole('button', { name: 'Compact' }).click()
+
+      const customers = await table(page, STG_CUSTOMERS).boundingBox()
+      const items = await table(page, ORDER_ITEMS).boundingBox()
+      const grip = { x: customers!.x + customers!.width / 2, y: customers!.y + customers!.height / 2 }
+      await page.mouse.move(grip.x, grip.y)
+      await page.mouse.down()
+      await page.mouse.move(items!.x + items!.width / 2, grip.y + 80, { steps: 10 })
+      await page.mouse.up()
+
+      const endAtOrders = (aria: string, atStart: boolean) =>
+        page.locator(`[aria-label="${aria}"] path:not([stroke="transparent"])`).first()
+          .evaluate((line: SVGPathElement, atStart) => {
+            const { x, y } = line.getPointAtLength(atStart ? 0 : line.getTotalLength())
+            return { x, y }
+          }, atStart)
+      const fromItems = () => endAtOrders(`Edge from ${ORDER_ITEMS} to ${ORDERS}`, false)
+      const toCustomers = () => endAtOrders(`Edge from ${ORDERS} to ${STG_CUSTOMERS}`, true)
+      await expect.poll(async () => (await fromItems()).x - (await toCustomers()).x).toBeCloseTo(0, 1)
+      expect(Math.abs((await fromItems()).y - (await toCustomers()).y)).toBeCloseTo(apart, 1)
+    })
+  }
 })
