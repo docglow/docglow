@@ -58,6 +58,13 @@ describe('tagFilterStore', () => {
       expect(window.location.hash).toBe('#/model/orders?view=all&tags=finance#col-id')
     })
 
+    // A quoted column can be named "active?", and the app's column links hold the raw name.
+    it('keeps a question mark in a column anchor', () => {
+      setHash('#/model/orders#col-active?')
+      useTagFilterStore.getState().toggle('finance')
+      expect(window.location.hash).toBe('#/model/orders?tags=finance#col-active?')
+    })
+
     // dbt keeps tags='finance,daily' as one tag.
     it('writes a tag with a comma so that it reads back as one tag', () => {
       useTagFilterStore.getState().toggle('finance,daily')

@@ -1,3 +1,4 @@
+import { parsePath } from 'react-router-dom'
 import { create } from 'zustand'
 import type { FilterMode } from '../components/ui/FilterDropdown'
 
@@ -11,13 +12,14 @@ interface TagFilterState {
 }
 
 /**
- * Splits the router's address. An in-page anchor belongs after the query
- * (#/model/x?tags=a#col-y), but links copied from older sites have it before.
+ * Splits the address as the router does: a ? after the anchor belongs to the
+ * anchor, such as a column named "active?". Older sites put a tag picked at a
+ * column link there too (#/model/x#col-y?tags=a), so those tags are taken out.
  */
 function readHash() {
-  const [, path, oldAnchor = '', query = '', anchor = ''] =
-    window.location.hash.match(/^#?([^?#]*)(#[^?]*)?(?:\?([^#]*))?(#.*)?$/) ?? []
-  return { path: path || '/', params: new URLSearchParams(query), anchor: anchor || oldAnchor }
+  const { pathname = '/', search, hash = '' } = parsePath(window.location.hash.slice(1))
+  const [, anchor = hash, oldQuery] = hash.match(/^(.*)(\?tags=.*)$/) ?? []
+  return { path: pathname, params: new URLSearchParams(search ?? oldQuery), anchor }
 }
 
 // Tags are joined with commas, and dbt keeps tags='finance,daily' as one tag.
