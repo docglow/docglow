@@ -4,7 +4,9 @@ import { test, expect, serveSiteData, siteData, type Locator } from './fixtures/
 // The list text follows the column doc block in https://github.com/docglow/docglow/issues/148.
 const BULLETS = 'Classifies orders:\n\n- Food order, with:\n  - at least one food item\n- Drink order'
 const NUMBERED = '99. Served\n100. Closed'
-const CHECKLIST = '- [x] Tested\n\n- [ ] Reviewed'
+// A blank line between items wraps each checkbox in a <p>, so both shapes are needed.
+const LOOSE_CHECKLIST = '- [x] Tested\n\n- [ ] Reviewed'
+const TIGHT_CHECKLIST = '- [x] Documented\n- [ ] Signed off'
 
 const markers = (items: Locator) =>
   items.evaluateAll(els => els.map(el => getComputedStyle(el).listStyleType))
@@ -14,7 +16,7 @@ test.describe('Lists in descriptions', () => {
     const data = structuredClone(siteData)
     const orders = data.models['model.jaffle_shop.orders']
     const column = (name: string) => orders.columns.find((c: { name: string }) => c.name === name)
-    orders.description = `${BULLETS}\n\nStages:\n\n${NUMBERED}\n\nChecks:\n\n${CHECKLIST}`
+    orders.description = `${BULLETS}\n\nStages:\n\n${NUMBERED}\n\nChecks:\n\n${LOOSE_CHECKLIST}\n\nRelease:\n\n${TIGHT_CHECKLIST}`
     column('order_id').description = BULLETS
     column('customer_id').description = NUMBERED
     await serveSiteData(page, data)
@@ -28,7 +30,7 @@ test.describe('Lists in descriptions', () => {
     expect(await markers(description.locator('> ul:first-of-type > li'))).toEqual(['disc', 'disc'])
     expect(await markers(description.locator('ul ul > li'))).toEqual(['circle'])
     expect(await markers(description.locator('ol > li'))).toEqual(['decimal', 'decimal'])
-    expect(await markers(description.locator('li:has(input)'))).toEqual(['none', 'none'])
+    expect(await markers(description.locator('li:has(input)'))).toEqual(['none', 'none', 'none', 'none'])
   })
 
   test('shows markers in column cells and leaves room for a three-digit number', async ({ page }) => {
