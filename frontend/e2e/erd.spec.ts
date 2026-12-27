@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from './fixtures/site'
+import { test, expect, serveSiteData, siteData, type Locator, type Page } from './fixtures/site'
 
 // The site data's relationships are the ones `docglow generate --enable-erd`
 // writes for examples/jaffle-shop:
@@ -132,9 +132,7 @@ test.describe('ERD Page', () => {
   // moving stg_customers past its left side brings the two together there.
   for (const [setting, apart] of [['separate', 8], ['shared', 0]] as const) {
     test(`lines that attach to one point end ${apart} px apart with line_ends ${setting}`, async ({ page }) => {
-      const data = JSON.parse(fixture)
-      data.ui = { ...data.ui, erd: { line_ends: setting } }
-      await page.route('**/docglow-data.json', route => route.fulfill({ json: data }))
+      await serveSiteData(page, { ...siteData, ui: { erd: { line_ends: setting } } })
       await page.goto(`/#/erd?focus=${ORDERS}`)
       await page.getByRole('group', { name: 'Node state' }).getByRole('button', { name: 'Compact' }).click()
 

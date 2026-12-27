@@ -60,9 +60,11 @@ test.describe('Overview Page', () => {
 
   test('states health as outstanding work, not a letter grade', async ({ page }) => {
     const strip = page.getByRole('button', { name: /Project health/ })
-    await expect(strip).toBeVisible()
-    // The grade belongs on the Health page, where the reader opted into it.
-    await expect(strip).not.toContainText('/100')
+    // Of the site data's 112 columns, 13 are tested and 23 described. The whole
+    // text is matched because the grade belongs on the Health page (DOC-298).
+    await expect(strip).toHaveText(
+      /^99 columns with no test\s*·\s*89 columns missing descriptions\s*Project health\s*→$/,
+    )
   })
 
   test('health strip navigates to the health page', async ({ page }) => {

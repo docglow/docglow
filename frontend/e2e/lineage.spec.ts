@@ -4,6 +4,8 @@ const ORDERS = 'model.jaffle_shop.orders'
 const RAW_ORDERS = 'source.jaffle_shop.ecom.raw_orders'
 
 const node = (page: Page, uid: string) => page.getByTestId(`rf__node-${uid}`)
+// By type, because the layer bands behind the graph are nodes to React Flow too.
+const drawnNodes = (page: Page) => page.getByTestId(/^rf__node-(model|source|exposure)\./)
 
 test.describe('Lineage Page', () => {
   // The page has opened on a model picker since e5d709f. GitHub #72 made a pick pin
@@ -25,14 +27,13 @@ test.describe('Lineage Page', () => {
   test('type filter narrows the graph to the chosen resource type', async ({ page }) => {
     await page.goto(`/#/lineage?pins=${ORDERS}`)
     const main = page.locator('main')
-    await expect(main.getByText('10 nodes · 12 edges')).toBeVisible()
+    await expect(drawnNodes(page)).toHaveCount(10)
 
     await main.getByRole('button', { name: 'Types', exact: true }).click()
     await main.getByRole('button', { name: 'source', exact: true }).click()
 
-    await expect(main.getByText('1 nodes · 0 edges')).toBeVisible()
+    await expect(drawnNodes(page)).toHaveCount(1)
     await expect(node(page, RAW_ORDERS)).toBeVisible()
-    await expect(node(page, ORDERS)).toHaveCount(0)
   })
 
   // docs/migrating-from-dbt-docs.md, "Interactive lineage graph": the graph can be zoomed.
