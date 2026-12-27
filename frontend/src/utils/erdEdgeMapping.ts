@@ -18,6 +18,7 @@
  *   - Otherwise, compare x-centers. If `from` sits to the LEFT of `to`, the
  *     edge exits `from` on the right and enters `to` on the left. The
  *     opposite case mirrors that.
+ *   - An edge with a detour (`erdEdgeDetours.ts`) uses the sides that names.
  *
  * Anchor-precision rules (DOC-99 follow-up — restore per-column anchoring):
  *   - If a node is in `compact` state, no column rows are rendered, so we
@@ -29,6 +30,8 @@
  *     PK-tests AND tests-block FK declaration), fall back to the generic
  *     side handle.
  */
+
+import type { TableSide } from './erdEdgeDetours'
 
 export type ErdNodeRenderState = 'compact' | 'keys' | 'full'
 
@@ -66,6 +69,8 @@ export interface PickEdgeHandlesArgs {
   readonly toHasColumn: boolean
   readonly fromColumn: string
   readonly toColumn: string
+  /** Sides to use instead of those facing each other. */
+  readonly sides?: { readonly fromSide: TableSide; readonly toSide: TableSide }
 }
 
 /**
@@ -74,20 +79,20 @@ export interface PickEdgeHandlesArgs {
  * isn't rendered (compact state, or column not in the visible set).
  */
 export function pickEdgeHandles(args: PickEdgeHandlesArgs): ErdHandlePair {
-  const generic = pickHandlePair(args.fromX, args.toX)
-  const fromSide: 'left' | 'right' =
-    generic.sourceHandle === 'source-right' ? 'right' : 'left'
-  const toSide: 'left' | 'right' =
-    generic.targetHandle === 'target-right' ? 'right' : 'left'
+  const facing = pickHandlePair(args.fromX, args.toX)
+  const { fromSide, toSide } = args.sides ?? {
+    fromSide: facing.sourceHandle === 'source-right' ? 'right' : 'left',
+    toSide: facing.targetHandle === 'target-right' ? 'right' : 'left',
+  }
 
   const sourceHandle =
     args.fromState !== 'compact' && args.fromHasColumn
       ? `source-${fromSide}-${args.fromColumn}`
-      : generic.sourceHandle
+      : (`source-${fromSide}` as const)
   const targetHandle =
     args.toState !== 'compact' && args.toHasColumn
       ? `target-${toSide}-${args.toColumn}`
-      : generic.targetHandle
+      : (`target-${toSide}` as const)
 
   return { sourceHandle, targetHandle }
 }

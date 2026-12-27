@@ -47,6 +47,24 @@ async function lineEndOffsets(page: Page, from: KeyColumn, to: KeyColumn) {
   )
 }
 
+/** Length, in screen px, of the part of the `from` → `to` line behind any table. */
+async function hiddenLength(page: Page, from: string, to: string) {
+  return page.evaluate((label) => {
+    const line = document.querySelector<SVGPathElement>(
+      `[aria-label="${label}"] path:not([stroke="transparent"])`,
+    )!
+    const toScreen = line.getScreenCTM()!
+    const boxes = [...document.querySelectorAll('[data-erd-node-id]')].map((el) => el.getBoundingClientRect())
+    const steps = Math.ceil(line.getTotalLength())
+    let hidden = 0
+    for (let i = 0; i <= steps; i += 1) {
+      const { x, y } = line.getPointAtLength(i).matrixTransform(toScreen)
+      if (boxes.some((b) => x > b.left + 1 && x < b.right - 1 && y > b.top + 1 && y < b.bottom - 1)) hidden += toScreen.a
+    }
+    return Math.round(hidden)
+  }, `Edge from ${from} to ${to}`)
+}
+
 test.describe('ERD Page', () => {
   // DOC-222: the ERD opens on a landing screen; picking a model focuses the canvas on it.
   test('opens the focused canvas from the sidebar through a suggested model', async ({ page }) => {
@@ -224,6 +242,32 @@ test.describe('ERD Page', () => {
     for (const end of [ends.from, ends.to]) {
       expect(end.dx).toBeLessThan(3)
       expect(end.dy).toBe(0)
+    }
+  })
+
+  // The defect found while checking #192: lines are drawn below tables, so a
+  // table dropped on or past the one it points at used to cover its own line.
+  test('keeps a line in sight when its table is dropped on the table it points at', async ({ page }) => {
+    await page.goto(`/#/erd?focus=${ORDERS}`)
+    const orders = (await table(page, ORDERS).boundingBox())!
+
+    // How far right of and below orders each drop puts order_items.
+    for (const [right, below] of [[0.3, -0.5], [0.4, 0.2], [0, -1.4]]) {
+      const items = (await table(page, ORDER_ITEMS).boundingBox())!
+      const target = { x: orders.x + right * orders.width, y: orders.y + below * orders.height }
+      // By the header's left end, which no other table covers.
+      const grip = { x: items.x + 12, y: items.y + 8 }
+      await page.mouse.move(grip.x, grip.y)
+      await page.mouse.down()
+      // React Flow takes hold where the pointer is after its first move.
+      await page.mouse.move(grip.x + 3, grip.y)
+      await page.mouse.move(target.x + 15, target.y + 8, { steps: 10 })
+      await page.mouse.up()
+
+      await expect.poll(async () => Math.abs((await table(page, ORDER_ITEMS).boundingBox())!.x - target.x)).toBeLessThan(2)
+      // React Flow measures a moved table again before it draws its lines.
+      await expect(lines(page)).toHaveCount(2)
+      expect(await hiddenLength(page, ORDER_ITEMS, ORDERS)).toBe(0)
     }
   })
 })

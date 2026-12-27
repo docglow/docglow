@@ -319,15 +319,23 @@ function shiftApart(
     if (!collides(own, others, separation, endToEnd)) continue
     const min = channels[i].left + LANE_MARGIN - own[0].x
     const max = channels[i].right - LANE_MARGIN - own[own.length - 1].x
-    const moved = own
-      .flatMap((v) =>
-        others.flatMap((o) => [o.x - separation - v.x, o.x + separation - v.x]),
-      )
-      .filter((s) => s >= min && s <= max)
-      .sort((a, b) => Math.abs(a) - Math.abs(b) || a - b)
-      .map((s) => toChannel({ ...channels[i], shift: channels[i].shift + s }))
-      .find((c) => !collides(c.verticals, others, separation, endToEnd))
-    if (moved) channels[i] = moved
+    const shifts = new Set<number>()
+    for (const v of own) {
+      for (const o of others) {
+        for (const s of [o.x - separation - v.x, o.x + separation - v.x]) {
+          if (s >= min && s <= max) shifts.add(s)
+        }
+      }
+    }
+    const nearestFirst = [...shifts].sort(
+      (a, b) => Math.abs(a) - Math.abs(b) || a - b,
+    )
+    for (const s of nearestFirst) {
+      const moved = toChannel({ ...channels[i], shift: channels[i].shift + s })
+      if (collides(moved.verticals, others, separation, endToEnd)) continue
+      channels[i] = moved
+      break
+    }
   }
 }
 
