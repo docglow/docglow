@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 
 // Serve the checked-in fixture so the spec doesn't depend on a generated
 // docglow-data.json being present in dist/. Its relationships are the ones
@@ -23,7 +23,7 @@ interface KeyColumn {
 }
 
 /**
- * How far, in screen px, each end of the `from` → `to` line is from its key
+ * How far, in px at 100% zoom, each end of the `from` → `to` line is from its key
  * column's row: `dx` to the nearer side of the row, `dy` outside its height.
  */
 async function lineEndOffsets(page: Page, from: KeyColumn, to: KeyColumn) {
@@ -33,14 +33,15 @@ async function lineEndOffsets(page: Page, from: KeyColumn, to: KeyColumn) {
       const line = document.querySelector<SVGPathElement>(
         `[aria-label="Edge from ${from.uid} to ${to.uid}"] path:not([stroke="transparent"])`,
       )!
+      const zoom = line.getScreenCTM()!.a
       const offset = (length: number, key: KeyColumn) => {
         const end = line.getPointAtLength(length).matrixTransform(line.getScreenCTM()!)
         const row = [...document.querySelectorAll(`[data-erd-node-id="${key.uid}"] span`)]
           .find((span) => span.textContent === key.column)!
           .parentElement!.getBoundingClientRect()
         return {
-          dx: Math.min(Math.abs(end.x - row.left), Math.abs(end.x - row.right)),
-          dy: Math.max(row.top - end.y, end.y - row.bottom, 0),
+          dx: Math.min(Math.abs(end.x - row.left), Math.abs(end.x - row.right)) / zoom,
+          dy: Math.max(row.top - end.y, end.y - row.bottom, 0) / zoom,
         }
       }
       return { from: offset(0, from), to: offset(line.getTotalLength(), to) }
@@ -168,4 +169,74 @@ test.describe('ERD Page', () => {
       expect(Math.abs((await fromItems()).y - (await toCustomers()).y)).toBeCloseTo(apart, 1)
     })
   }
+
+  // DOC-99: tables can be dragged to rearrange the diagram, and their lines go with them.
+  test('a table and its line follow the pointer while it is held', async ({ page }) => {
+    await page.goto(`/#/erd?focus=${ORDERS}`)
+    const orders = table(page, ORDERS)
+    await expect(orders).toBeVisible()
+    const start = (await orders.boundingBox())!
+    const grab = { x: start.x + start.width / 2, y: start.y + 10 }
+
+    await page.mouse.move(grab.x, grab.y)
+    await page.mouse.down()
+    // React Flow starts the drag on the first move past 1 px and measures from there.
+    await page.mouse.move(grab.x + 2, grab.y)
+    await page.mouse.move(grab.x + 82, grab.y + 60, { steps: 4 })
+
+    const heldOffset = async () => {
+      const box = (await orders.boundingBox())!
+      return { x: Math.round(box.x - start.x), y: Math.round(box.y - start.y) }
+    }
+    await expect.poll(heldOffset).toEqual({ x: 80, y: 60 })
+    const ends = await lineEndOffsets(
+      page,
+      { uid: ORDERS, column: 'customer_id' },
+      { uid: STG_CUSTOMERS, column: 'customer_id' },
+    )
+    for (const end of [ends.from, ends.to]) {
+      expect(end.dx).toBeLessThan(3)
+      expect(end.dy).toBe(0)
+    }
+
+    await page.mouse.up()
+    expect(await heldOffset()).toEqual({ x: 80, y: 60 })
+  })
+
+  // DOC-218: the minimap is a small copy of the diagram.
+  test('minimap shows every table where the canvas has it', async ({ page }) => {
+    await page.goto(`/#/erd?focus=${ORDERS}`)
+    const shapes = page.locator('.react-flow__minimap-node')
+    await expect(shapes).toHaveCount(3)
+
+    const leftToRight = async (locator: Locator) => {
+      const boxes = await locator.evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().x),
+      )
+      return boxes.map((_, i) => i).sort((a, b) => boxes[a] - boxes[b])
+    }
+    expect(await leftToRight(shapes)).toEqual(await leftToRight(tables(page)))
+  })
+
+  // DOC-221: each model page has an ERD tab. `orders` is on both of these with one
+  // key row, order_id on the first and customer_id on the second.
+  test("line joins the new key columns on going to another model's ERD tab", async ({ page }) => {
+    await page.goto(`/#/model/${ORDER_ITEMS}`)
+    await page.locator('main').getByRole('button', { name: 'ERD', exact: true }).click()
+    await expect(table(page, ORDER_ITEMS)).toBeVisible()
+    await expect(lines(page)).toHaveCount(1)
+
+    await page.goto(`/#/model/${STG_CUSTOMERS}`)
+    await expect(table(page, STG_CUSTOMERS)).toBeVisible()
+    await expect(lines(page)).toHaveCount(1)
+    const ends = await lineEndOffsets(
+      page,
+      { uid: ORDERS, column: 'customer_id' },
+      { uid: STG_CUSTOMERS, column: 'customer_id' },
+    )
+    for (const end of [ends.from, ends.to]) {
+      expect(end.dx).toBeLessThan(3)
+      expect(end.dy).toBe(0)
+    }
+  })
 })

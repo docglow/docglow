@@ -26,12 +26,14 @@
  * `utils/erdEdgeMapping.ts` (`pickEdgeHandles` / `pickSelfLoopHandles`).
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ReactFlow,
   ReactFlowProvider,
   Controls,
   MiniMap,
+  useUpdateNodeInternals,
+  type Dimensions,
   type Edge,
   type EdgeTypes,
   type Node,
@@ -39,6 +41,7 @@ import {
   type EdgeMouseHandler,
   type NodeMouseHandler,
   type OnNodeDrag,
+  type OnNodesChange,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
@@ -217,16 +220,27 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
   const separateEnds = projectData?.ui?.erd?.line_ends !== 'shared'
   // Standalone mode: subscribe to persisted overrides for THIS project.
   // Subgraph mode: ignore persisted overrides — drag works during the session
-  // via `subgraphPositionOverrides` (local state) and reverts on tab switch.
+  // via `draggedPositions` (local state) and reverts on tab switch.
   const persistedOverrides = useErdStore(
     (s) => s.layoutOverrides[projectKey] ?? EMPTY_OVERRIDES,
   )
-  const [subgraphPositionOverrides, setSubgraphPositionOverrides] = useState<
-    Record<string, ErdNodePosition>
+  // Where tables have been dragged since this canvas opened, updated on every
+  // drag step. The persisted copy is only written on drag-end.
+  const [draggedPositions, setDraggedPositions] = useState<
+    Readonly<Record<string, ErdNodePosition>>
   >({})
-  const projectOverrides = isSubgraph
-    ? subgraphPositionOverrides
-    : persistedOverrides
+  const projectOverrides = useMemo(
+    () =>
+      isSubgraph
+        ? draggedPositions
+        : { ...persistedOverrides, ...draggedPositions },
+    [isSubgraph, persistedOverrides, draggedPositions],
+  )
+  // Table sizes as React Flow measured them. The minimap leaves out any node
+  // that doesn't carry its size.
+  const [measuredSizes, setMeasuredSizes] = useState<
+    Readonly<Record<string, Dimensions>>
+  >({})
 
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
@@ -318,6 +332,7 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
           id: uid,
           type: 'erdTable',
           position: { x: pos.x, y: pos.y },
+          measured: measuredSizes[uid],
           data: {
             model: models[uid],
             relationships,
@@ -339,9 +354,18 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
     relationships,
     positions,
     projectOverrides,
+    measuredSizes,
     selectedNodeId,
     effectiveStates,
   ])
+
+  // Line ends come from the measured place of each column's handle. React Flow
+  // measures a table again when its size changes, which misses one key column
+  // replaced by another (going to another model's ERD tab), so ask for it.
+  const updateNodeInternals = useUpdateNodeInternals()
+  useEffect(() => {
+    updateNodeInternals([...modelUids])
+  }, [modelUids, keyColumnSets, effectiveStates, updateNodeInternals])
 
   // Build React Flow edge array. Skip ghost edges (parent missing) — same as
   // v1's behavior in `resolveErdAnchors` (returned null, canvas filtered).
@@ -519,27 +543,43 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
     setSelectedNodeId(null)
   }, [])
 
+  // `nodes` is controlled, so React Flow shows a drag step or a measured size
+  // only once it comes back through that prop.
+  const handleNodesChange: OnNodesChange = useCallback((changes) => {
+    const moved: Record<string, ErdNodePosition> = {}
+    const resized: Record<string, Dimensions> = {}
+    for (const change of changes) {
+      if (change.type === 'position' && change.position) {
+        moved[change.id] = change.position
+      } else if (change.type === 'dimensions' && change.dimensions) {
+        resized[change.id] = change.dimensions
+      }
+    }
+    if (Object.keys(moved).length > 0) {
+      setDraggedPositions((prev) => ({ ...prev, ...moved }))
+    }
+    if (Object.keys(resized).length > 0) {
+      setMeasuredSizes((prev) => ({ ...prev, ...resized }))
+    }
+  }, [])
+
   // U2: persist drag-rearranged positions on drag-end. Single update per
   // drag (not per-tick) — keeps localStorage writes cheap.
-  // U5: in `subgraph` mode we keep drag interactive during the session but
-  // route the override into local state instead of the persisted store, so
-  // the embedded mini-canvas doesn't pollute the global `/erd` layout.
+  // U5: `subgraph` mode never persists, so the embedded mini-canvas doesn't
+  // pollute the global `/erd` layout.
   const handleNodeDragStop: OnNodeDrag = useCallback(
     (_event, node) => {
-      const next: ErdNodePosition = {
+      if (isSubgraph) return
+      setNodePosition(projectKey, node.id, {
         x: node.position.x,
         y: node.position.y,
-      }
-      if (isSubgraph) {
-        setSubgraphPositionOverrides((prev) => ({ ...prev, [node.id]: next }))
-      } else {
-        setNodePosition(projectKey, node.id, next)
-      }
+      })
     },
     [isSubgraph, projectKey, setNodePosition],
   )
 
   const handleResetLayout = useCallback(() => {
+    setDraggedPositions({})
     resetLayout(projectKey)
   }, [projectKey, resetLayout])
 
@@ -608,6 +648,7 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
               edges={rfEdges}
               nodeTypes={nodeTypes}
               edgeTypes={edgeTypes}
+              onNodesChange={handleNodesChange}
               onNodeClick={handleNodeClick}
               onEdgeClick={handleEdgeClick}
               onPaneClick={handlePaneClick}
