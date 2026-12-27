@@ -91,9 +91,7 @@ export const useTagFilterStore = create<TagFilterState>((set, get) => {
     },
 
     setFromParams: (tags, mode) => {
-      const selected = new Set(tags)
-      set({ selected, mode })
-      writeToUrl(selected, mode)
+      set({ selected: new Set(tags), mode })
     },
   }
 })
@@ -124,6 +122,6 @@ if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
     if (urlHoldsFilter()) return
     const { tags, mode } = readTagsFromUrl()
-    useTagFilterStore.setState({ selected: new Set(tags), mode })
+    useTagFilterStore.getState().setFromParams(tags, mode)
   })
 }
