@@ -11,9 +11,11 @@
  * around them. It looks only at the edges of tables the user has moved, so the
  * automatic layout keeps the lanes `assignEdgeLanes` gives it.
  *
- * Paths are placed one at a time, shortest first, each clear of the lines
- * already there. Where tables cover a key row on both sides, the path with the
- * least out of sight is used.
+ * Paths are placed one at a time, shortest first, each kept off the lines
+ * already there where it has room. If neither shape has a path in sight, as
+ * when tables cover a key row on both sides, the edge takes the single turn
+ * that shows most of it. Part of it stays hidden then, even where a loop or a
+ * path with more turns would show more.
  */
 
 import {
@@ -80,7 +82,10 @@ export interface EdgeDetour {
 }
 
 export interface EdgeRoutes {
-  /** Lanes of the edges that have no detour. */
+  /**
+   * As `assignEdgeLanes` returns them for all edges. An edge with a detour does
+   * not use its lane.
+   */
   readonly lanes: ReadonlyMap<string, EdgeLane>
   readonly detours: ReadonlyMap<string, EdgeDetour>
 }
@@ -252,9 +257,8 @@ function* nearestTracks(
 }
 
 /**
- * The lines already placed, each way sorted by `at`. A drag routes on every
- * step and asks for the cost of thousands of stretches, so each one looks only
- * at the lines it can reach.
+ * The lines already placed, each way sorted by `at`. Routing asks for the cost
+ * of thousands of stretches, so each one looks only at the lines it can reach.
  */
 class PlacedLines {
   readonly horizontal: Stretch[] = []
@@ -327,8 +331,8 @@ class PlacedLines {
 }
 
 /**
- * Cost of a path that no table hides: its length and the lines it meets. Exact
- * below `limit`; from there on, any number that is no less.
+ * Cost of a path, leaving out what tables hide of it: its length and the lines
+ * it meets. Exact below `limit`; from there on, any number that is no less.
  */
 function pathCost(
   ports: Ports,
@@ -547,7 +551,7 @@ function clearOfLines(
   return best
 }
 
-/** The path with a single turn that shows most, for a key row that is covered. */
+/** The single turn that shows most of an edge with no path in sight. */
 function leastHidden(
   ports: Ports,
   direct: EdgeDetour,
@@ -607,11 +611,12 @@ function findDetour(
 }
 
 /**
- * Give every edge a way to its parent that no table hides, where there is one.
+ * Route all edges, taking those of moved tables around the tables in their way
+ * where a single turn or a loop can.
  *
  * @param edges - edge anchors in canvas px. Self-loops should be left out.
- * @returns a detour for each edge of a moved table that a table would hide,
- *   and lanes for the rest, as `assignEdgeLanes` returns them.
+ * @returns the lanes `assignEdgeLanes` gives all edges, and a detour to use
+ *   instead for each edge of a moved table that a table would hide.
  */
 export function routeEdges(
   edges: readonly DetourEdgeInput[],

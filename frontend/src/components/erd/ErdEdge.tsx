@@ -49,7 +49,7 @@ export interface ErdEdgeData {
   readonly selected?: boolean
   /**
    * This edge's vertical lane within its channel, assigned by `ErdCanvas`
-   * via `assignEdgeLanes`. Absent → turn at `ends.stepX` or the gap midpoint.
+   * via `routeEdges`. Absent → turn at `ends.stepX` or the gap midpoint.
    */
   readonly lane?: EdgeLane
   /**
@@ -57,7 +57,7 @@ export interface ErdEdgeData {
    * `assignEdgeEnds`. Absent → on the anchors.
    */
   readonly ends?: EdgeEnds
-  /** The edge's own path, assigned by `ErdCanvas` via `routeEdges`. */
+  /** The edge's own path, from `routeEdges` too. Overrides `lane`. */
   readonly detour?: EdgeDetour
 }
 

@@ -188,7 +188,7 @@ describe('routeEdges', () => {
     ])
   })
 
-  it('shows as much of a line as it can when tables cover both sides of a key', () => {
+  it('takes the side that hides less of a line when tables cover a key on both', () => {
     // dim_class covers the last 58.5 px to the key on the left, dim_member
     // 98.5 px on the right.
     const { lines, tables } = after({

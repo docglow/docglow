@@ -1,8 +1,9 @@
 /**
  * Lane assignment for ERD relationship edges.
  *
- * `ErdEdge` draws each relationship as an orthogonal H-V-H path: out of the
- * child's FK column, along a vertical segment, into the parent's PK column.
+ * `ErdEdge` draws each relationship as an orthogonal H-V-H path, unless it has a
+ * detour (`erdEdgeDetours.ts`): out of the child's FK column, along a vertical
+ * segment, into the parent's PK column.
  * Turning every edge at the midpoint of its gap stacked all of a channel's
  * vertical segments on the same x, so edges merged into shared trunks and
  * you could not tell which column went to which table.

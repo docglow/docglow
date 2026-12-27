@@ -6,9 +6,9 @@
  * one line. This module spreads the ends that share an anchor up and down the
  * table's side, so each edge can be followed all the way to the table.
  *
- * It runs after `assignEdgeLanes`, unless `ui.erd.line_ends` is `shared`, and
- * leaves every lane where it is. Ends are ordered by their lanes instead: of
- * the edges that come from above, the one turning nearest the table ends
+ * It runs after `routeEdges`, unless `ui.erd.line_ends` is `shared`, and leaves
+ * every lane and detour where it is. Ends are ordered by them instead: of the
+ * edges that come from above, the one turning nearest the table ends
  * highest, and of those from below, lowest.
  * That way no edge's last stretch crosses the vertical of another edge into
  * the same key.
@@ -175,7 +175,7 @@ function straightEnds(
  *
  * @param edges - edge anchors in canvas px, self-loops included.
  * @param lanes - the lanes `routeEdges` gave the same edges.
- * @param detours - the detours it gave the others.
+ * @param detours - the detours it gave some of them, which override their lanes.
  * @returns ends per edge id. Edges alone at both of their anchors are absent.
  */
 export function assignEdgeEnds(
