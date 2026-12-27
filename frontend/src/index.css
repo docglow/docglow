@@ -89,11 +89,19 @@ body {
   background: none;
 }
 .markdown-body ul, .markdown-body ol {
+  /* Tailwind's preflight removes list markers. `revert` restores the browser's own,
+     including its nested bullet shapes and any `<ol type>`. */
+  list-style: revert;
   padding-left: 1.5em;
   margin: 0.5em 0;
 }
 .markdown-body li {
   margin: 0.25em 0;
+}
+/* A checklist item's checkbox is its marker. marked wraps it in a <p> in a loose list. */
+.markdown-body li:has(> input[type="checkbox"]),
+.markdown-body li:has(> p:first-child > input[type="checkbox"]) {
+  list-style: none;
 }
 .column-description .markdown-body > :first-child { margin-top: 0; }
 .column-description .markdown-body > :last-child { margin-bottom: 0; }
@@ -102,6 +110,11 @@ body {
 }
 .column-description .markdown-body li {
   margin: 0.1em 0;
+}
+/* The cell clips whatever hangs left of it, and 1.5em cuts into a two-digit number.
+   2.5em holds three digits. */
+.column-description .markdown-body ol {
+  padding-left: 2.5em;
 }
 /* A wide table scrolls inside the cell instead of running under the lineage badges. */
 .column-description .markdown-body {
