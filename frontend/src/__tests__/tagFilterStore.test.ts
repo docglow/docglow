@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { useTagFilterStore, readTagsFromUrl } from '../stores/tagFilterStore'
 
+// DOC-83: the tag filter is kept in the address so a filtered view can be
+// shared. e2e/tag-filter.spec.ts owns following and reopening such links.
+
 function setHash(hash: string) {
-  window.location.hash = hash
+  window.history.replaceState(null, '', hash)
 }
 
 describe('tagFilterStore', () => {
@@ -11,7 +14,6 @@ describe('tagFilterStore', () => {
     // Reset store to clean state between tests
     useTagFilterStore.setState({ selected: new Set(), mode: 'include' })
     setHash('#/')
-    vi.spyOn(window.history, 'replaceState').mockImplementation(() => {})
   })
 
   describe('toggle', () => {
@@ -42,12 +44,24 @@ describe('tagFilterStore', () => {
       expect(selected.size).toBe(2)
     })
 
-    it('calls history.replaceState to persist to URL', () => {
+    it('persists to the URL without adding a history entry', () => {
+      const entries = window.history.length
       useTagFilterStore.getState().toggle('finance')
 
-      expect(window.history.replaceState).toHaveBeenCalled()
-      const lastCall = vi.mocked(window.history.replaceState).mock.lastCall!
-      expect(lastCall[2]).toContain('tags=finance')
+      expect(window.location.hash).toBe('#/?tags=finance')
+      expect(window.history.length).toBe(entries)
+    })
+
+    it('keeps the other params and puts a column anchor after them', () => {
+      setHash('#/model/orders?view=all#col-id')
+      useTagFilterStore.getState().toggle('finance')
+      expect(window.location.hash).toBe('#/model/orders?view=all&tags=finance#col-id')
+    })
+
+    // dbt keeps tags='finance,daily' as one tag.
+    it.each(['finance,daily', '100% tested'])('writes %s so that it reads back as one tag', (tag) => {
+      useTagFilterStore.getState().toggle(tag)
+      expect(readTagsFromUrl().tags).toEqual([tag])
     })
   })
 
@@ -67,17 +81,14 @@ describe('tagFilterStore', () => {
       useTagFilterStore.getState().toggle('finance')
       useTagFilterStore.getState().setMode('exclude')
 
-      const lastCall = vi.mocked(window.history.replaceState).mock.lastCall!
-      expect(lastCall[2]).toContain('tagMode=exclude')
+      expect(window.location.hash).toBe('#/?tags=finance&tagMode=exclude')
     })
 
     it('omits tagMode from URL when mode is include (default)', () => {
       useTagFilterStore.getState().toggle('finance')
       useTagFilterStore.getState().setMode('include')
 
-      const lastCall = vi.mocked(window.history.replaceState).mock.lastCall!
-      const url = lastCall[2] as string
-      expect(url).not.toContain('tagMode')
+      expect(window.location.hash).toBe('#/?tags=finance')
     })
   })
 
@@ -97,10 +108,7 @@ describe('tagFilterStore', () => {
       useTagFilterStore.getState().toggle('finance')
       useTagFilterStore.getState().clear()
 
-      const lastCall = vi.mocked(window.history.replaceState).mock.lastCall!
-      const url = lastCall[2] as string
-      expect(url).not.toContain('tags=')
-      expect(url).not.toContain('tagMode')
+      expect(window.location.hash).toBe('#/')
     })
   })
 
@@ -155,5 +163,13 @@ describe('readTagsFromUrl', () => {
     setHash('#/lineage?tags=staging,production')
     const result = readTagsFromUrl()
     expect(result.tags).toEqual(['staging', 'production'])
+  })
+
+  it.each([
+    ['after', '#/model/orders?tags=finance#col-id'],
+    ['before, as in links from older sites', '#/model/orders#col-id?tags=finance'],
+  ])('reads tags with a column anchor %s them', (_, hash) => {
+    setHash(hash)
+    expect(readTagsFromUrl().tags).toEqual(['finance'])
   })
 })

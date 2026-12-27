@@ -1,7 +1,9 @@
 import { useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useProjectStore } from '../stores/projectStore'
 import { useTagFilterStore } from '../stores/tagFilterStore'
 import { formatNumber } from '../utils/formatting'
+import { buildResourcePath } from '../utils/resourceRoutes'
 import { ProjectSearch } from '../components/overview/ProjectSearch'
 import { ProjectMap } from '../components/overview/ProjectMap'
 import { StartExploring } from '../components/overview/StartExploring'
@@ -9,6 +11,8 @@ import { HealthStrip } from '../components/overview/HealthStrip'
 import type { DocglowModel } from '../types'
 
 function FilteredModels({ models, total }: { models: DocglowModel[]; total: number }) {
+  const navigate = useNavigate()
+
   return (
     <section className="mb-8" aria-labelledby="filtered-models-heading">
       <div className="flex items-baseline gap-2 mb-3">
@@ -39,7 +43,7 @@ function FilteredModels({ models, total }: { models: DocglowModel[]; total: numb
               return (
                 <tr key={model.unique_id}
                     className="border-t border-[var(--border)] hover:bg-[var(--bg-surface)] cursor-pointer"
-                    onClick={() => window.location.hash = `#/model/${encodeURIComponent(model.unique_id)}`}>
+                    onClick={() => navigate(buildResourcePath(model.unique_id))}>
                   <td className="px-4 py-2">
                     <span className="font-medium text-primary">{model.name}</span>
                     {model.description && (
