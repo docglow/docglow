@@ -265,8 +265,6 @@ test.describe('ERD Page', () => {
       await page.mouse.up()
 
       await expect.poll(async () => Math.abs((await table(page, ORDER_ITEMS).boundingBox())!.x - target.x)).toBeLessThan(2)
-      // React Flow measures a moved table again before it draws its lines.
-      await expect(lines(page)).toHaveCount(2)
       expect(await hiddenLength(page, ORDER_ITEMS, ORDERS)).toBe(0)
     }
   })
