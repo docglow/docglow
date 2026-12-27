@@ -55,10 +55,11 @@ import {
   type ErdNodePosition,
 } from '../../utils/erdLayout'
 import {
-  assignEdgeLanes,
-  type EdgeLane,
-  type LaneEdgeInput,
-} from '../../utils/erdEdgeLanes'
+  assignEdgeEnds,
+  type EdgeEnds,
+  type EndEdgeInput,
+} from '../../utils/erdEdgeEnds'
+import { assignEdgeLanes, type EdgeLane } from '../../utils/erdEdgeLanes'
 import {
   pickEdgeHandles,
   pickSelfLoopHandles,
@@ -113,11 +114,12 @@ const GENERIC_HANDLES: ReadonlySet<string> = new Set([
   'target-right',
 ])
 
-/** A relationship with its chosen handles and vertical lane. */
+/** A relationship with its chosen handles, vertical lane and end points. */
 interface RoutedEdge {
   readonly rel: ErdRelationship
   readonly handles: ErdHandlePair
   readonly lane: EdgeLane | undefined
+  readonly ends: EdgeEnds | undefined
 }
 
 /** Column rows a node renders in `state`, in display order (mirrors ErdNode). */
@@ -143,8 +145,17 @@ function estimateAnchorOffsetY(
 ): number {
   const row = column === null ? -1 : visibleColumns.indexOf(column)
   if (row !== -1) return ROW_H_HEAD + row * ROW_H_COL + ROW_H_COL / 2
-  return (ROW_H_HEAD + visibleColumns.length * ROW_H_COL) / 2
+  return estimateHeight(visibleColumns) / 2
 }
+
+/** Estimated height of a rendered card. */
+function estimateHeight(visibleColumns: readonly string[]): number {
+  return ROW_H_HEAD + visibleColumns.length * ROW_H_COL
+}
+
+/** px a handle anchor sits outside its table's side: half of React Flow's 5 px
+ *  minimum handle, less the node's 1 px border. */
+const ANCHOR_OUTSET = 1.5
 
 /** Stable empty-object reference for the project-overrides selector — avoids
  *  re-render loops from a fresh `{}` literal on every store read. */
@@ -203,6 +214,7 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
   // active payload — `_default_` if no payload (e.g. early-mount or tests).
   const projectData = useProjectStore((s) => s.data)
   const projectKey = useMemo(() => getProjectKey(projectData), [projectData])
+  const separateEnds = projectData?.ui?.erd?.line_ends !== 'shared'
   // Standalone mode: subscribe to persisted overrides for THIS project.
   // Subgraph mode: ignore persisted overrides — drag works during the session
   // via `subgraphPositionOverrides` (local state) and reverts on tab switch.
@@ -394,46 +406,68 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
               toColumn: rel.to_column,
             })
 
-        // Estimated anchor points, used only to pick each edge's lane.
-        // ErdEdge still draws from React Flow's measured handle positions.
+        // Estimated anchor points, used only to pick each edge's lane and
+        // the offsets of its ends. ErdEdge still draws from React Flow's
+        // measured handle positions.
         const fromRight = handles.sourceHandle.startsWith('source-right')
         const toRight = handles.targetHandle.startsWith('target-right')
-        const anchors: LaneEdgeInput = {
+        const fromColumns = visibleColumnNames(
+          models[rel.from_unique_id],
+          fromState,
+          keyColumnSets[rel.from_unique_id],
+        )
+        const toColumns = visibleColumnNames(
+          models[rel.to_unique_id],
+          toState,
+          keyColumnSets[rel.to_unique_id],
+        )
+        const anchors: EndEdgeInput = {
           id: rel.id,
-          fromX: fromPos.x + (fromRight ? TABLE_W : 0),
+          fromX:
+            fromPos.x +
+            (fromRight ? TABLE_W + ANCHOR_OUTSET : -ANCHOR_OUTSET),
           fromY:
             fromPos.y +
             estimateAnchorOffsetY(
-              visibleColumnNames(
-                models[rel.from_unique_id],
-                fromState,
-                keyColumnSets[rel.from_unique_id],
-              ),
+              fromColumns,
               GENERIC_HANDLES.has(handles.sourceHandle) ? null : rel.from_column,
             ),
-          toX: toPos.x + (toRight ? TABLE_W : 0),
+          toX: toPos.x + (toRight ? TABLE_W + ANCHOR_OUTSET : -ANCHOR_OUTSET),
           toY:
             toPos.y +
             estimateAnchorOffsetY(
-              visibleColumnNames(
-                models[rel.to_unique_id],
-                toState,
-                keyColumnSets[rel.to_unique_id],
-              ),
+              toColumns,
               GENERIC_HANDLES.has(handles.targetHandle) ? null : rel.to_column,
             ),
+          fromTable: {
+            id: rel.from_unique_id,
+            top: fromPos.y,
+            bottom: fromPos.y + estimateHeight(fromColumns),
+          },
+          toTable: {
+            id: rel.to_unique_id,
+            top: toPos.y,
+            bottom: toPos.y + estimateHeight(toColumns),
+          },
         }
 
-        return { rel, handles, anchors: isSelfLoop ? null : anchors }
+        return { rel, handles, anchors, isSelfLoop }
       })
 
     const lanes = assignEdgeLanes(
-      routed.flatMap((r) => (r.anchors ? [r.anchors] : [])),
+      routed.filter((r) => !r.isSelfLoop).map((r) => r.anchors),
     )
+    const ends = separateEnds
+      ? assignEdgeEnds(
+          routed.map((r) => r.anchors),
+          lanes,
+        )
+      : undefined
     return routed.map(({ rel, handles }) => ({
       rel,
       handles,
       lane: lanes.get(rel.id),
+      ends: ends?.get(rel.id),
     }))
   }, [
     relationships,
@@ -442,11 +476,12 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
     projectOverrides,
     effectiveStates,
     keyColumnSets,
+    separateEnds,
   ])
 
   const rfEdges = useMemo<Edge[]>(
     () =>
-      routedEdges.map(({ rel, handles, lane }) => ({
+      routedEdges.map(({ rel, handles, lane, ends }) => ({
         id: rel.id,
         source: rel.from_unique_id,
         target: rel.to_unique_id,
@@ -457,6 +492,7 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
           rel,
           selected: selectedEdgeId === rel.id,
           lane,
+          ends,
         },
         selectable: false,
       })),

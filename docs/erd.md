@@ -155,6 +155,26 @@ models:
 
 After `dbt build && docglow generate --enable-erd`, the ERD will show three edges with proper crow's-foot notation: `order_items` is `}|—||` to `orders` (mandatory many-to-one), and `orders` is `}o—||` to `customers` (optional many-to-one until you add `not_null` on `orders.customer_id`).
 
+## Line ends
+
+By default, when several relationships point at the same key column, each line ends at its own point on the table's edge, so you can follow and click every line on its own. The ends sit up to 14 px off a crowded key's row, and past about eight lines they get crowded.
+
+If you prefer all lines into a key to meet at one point in the middle of its row, set `line_ends` in `docglow.yml` and generate the site again:
+
+```yaml
+# docglow.yml
+ui:
+  erd:
+    line_ends: shared   # separate (default) | shared
+```
+
+| Value | What it does |
+|---|---|
+| `separate` *(default)* | Each line ends at its own point, and a click near the table selects the line under the pointer |
+| `shared` | Lines into one key join just before the table, and a click there selects the line drawn last |
+
+The setting also covers several lines leaving one column. A table in **Compact** view shows no column rows, so there it covers all the lines on one side of the table.
+
 ## Limitations
 
 - **Single-column foreign keys only.** Composite keys are skipped with a debug log; raise a feature request if you need them.

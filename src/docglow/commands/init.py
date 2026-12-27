@@ -70,6 +70,8 @@ INIT_TEMPLATE = """\
 #     max_model_chars: 30
 #     max_column_chars: 22
 #     hover_detail: inline   # inline | panel
+#   erd:
+#     line_ends: separate   # separate | shared
 """
 
 

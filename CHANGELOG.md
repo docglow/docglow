@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **ERD relationship lines stay apart after you drag a table** — a table dragged sideways got its line turned at its own gap midpoint, which could land on or right beside a neighbour's line, so the two read as one. Lines that would collide are now laid out together in lanes of their own, spaced as widely as the gap allows; a table dragged almost against its neighbour can still leave no room. The automatic layout is unchanged unless two of its lines already ran that close.
+- **ERD relationship lines into the same key column no longer share their last stretch** — every line into a key ended at one point, so with eight tables pointing at one key you couldn't follow a line to the table, and clicking near the table picked whichever line was drawn last. Each line now ends at its own point, in the order the lines turn, so they don't cross on the way in, and a click there selects the line under the pointer. Shared ends sit up to 14 px off the key's row, and their cardinality markers shrink to fit; past about eight lines they get crowded. The same goes for lines leaving one column, and for all the lines on one side of a table in Compact view, which shows no column rows. Lines that share neither end are drawn as before. To keep the old look, set `ui.erd.line_ends: shared` in `docglow.yml`; the default is `separate`.
+
 ## [0.10.1] - 2026-12-13
 
 ### Fixed

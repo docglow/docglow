@@ -58,7 +58,9 @@
         "row_count": null,
         "bytes": null,
         "has_stats": false
-      }
+      },
+      "relationships_count": 0,
+      "relationships_summary": []
     },
     "model.jaffle_shop.locations": {
       "unique_id": "model.jaffle_shop.locations",
@@ -128,7 +130,9 @@
         "row_count": null,
         "bytes": null,
         "has_stats": false
-      }
+      },
+      "relationships_count": 0,
+      "relationships_summary": []
     },
     "model.jaffle_shop.orders": {
       "unique_id": "model.jaffle_shop.orders",
@@ -411,7 +415,18 @@
         "row_count": null,
         "bytes": null,
         "has_stats": false
-      }
+      },
+      "relationships_count": 2,
+      "relationships_summary": [
+        {
+          "partner_unique_id": "model.jaffle_shop.order_items",
+          "edge_count": 1
+        },
+        {
+          "partner_unique_id": "model.jaffle_shop.stg_customers",
+          "edge_count": 1
+        }
+      ]
     },
     "model.jaffle_shop.customers": {
       "unique_id": "model.jaffle_shop.customers",
@@ -592,7 +607,9 @@
         "row_count": null,
         "bytes": null,
         "has_stats": false
-      }
+      },
+      "relationships_count": 0,
+      "relationships_summary": []
     },
     "model.jaffle_shop.order_items": {
       "unique_id": "model.jaffle_shop.order_items",
@@ -762,7 +779,14 @@
         "row_count": null,
         "bytes": null,
         "has_stats": false
-      }
+      },
+      "relationships_count": 1,
+      "relationships_summary": [
+        {
+          "partner_unique_id": "model.jaffle_shop.orders",
+          "edge_count": 1
+        }
+      ]
     },
     "model.jaffle_shop.supplies": {
       "unique_id": "model.jaffle_shop.supplies",
@@ -850,7 +874,9 @@
         "row_count": null,
         "bytes": null,
         "has_stats": false
-      }
+      },
+      "relationships_count": 0,
+      "relationships_summary": []
     },
     "model.jaffle_shop.products": {
       "unique_id": "model.jaffle_shop.products",
@@ -949,7 +975,9 @@
         "row_count": null,
         "bytes": null,
         "has_stats": false
-      }
+      },
+      "relationships_count": 0,
+      "relationships_summary": []
     },
     "model.jaffle_shop.stg_orders": {
       "unique_id": "model.jaffle_shop.stg_orders",
@@ -1134,7 +1162,14 @@
         "row_count": null,
         "bytes": null,
         "has_stats": false
-      }
+      },
+      "relationships_count": 1,
+      "relationships_summary": [
+        {
+          "partner_unique_id": "model.jaffle_shop.stg_order_items",
+          "edge_count": 1
+        }
+      ]
     },
     "model.jaffle_shop.stg_customers": {
       "unique_id": "model.jaffle_shop.stg_customers",
@@ -1237,7 +1272,14 @@
         "row_count": null,
         "bytes": null,
         "has_stats": false
-      }
+      },
+      "relationships_count": 1,
+      "relationships_summary": [
+        {
+          "partner_unique_id": "model.jaffle_shop.orders",
+          "edge_count": 1
+        }
+      ]
     },
     "model.jaffle_shop.stg_locations": {
       "unique_id": "model.jaffle_shop.stg_locations",
@@ -1342,7 +1384,9 @@
         "row_count": null,
         "bytes": null,
         "has_stats": false
-      }
+      },
+      "relationships_count": 0,
+      "relationships_summary": []
     },
     "model.jaffle_shop.stg_products": {
       "unique_id": "model.jaffle_shop.stg_products",
@@ -1477,7 +1521,9 @@
         "row_count": null,
         "bytes": null,
         "has_stats": false
-      }
+      },
+      "relationships_count": 0,
+      "relationships_summary": []
     },
     "model.jaffle_shop.stg_order_items": {
       "unique_id": "model.jaffle_shop.stg_order_items",
@@ -1605,7 +1651,14 @@
         "row_count": null,
         "bytes": null,
         "has_stats": false
-      }
+      },
+      "relationships_count": 1,
+      "relationships_summary": [
+        {
+          "partner_unique_id": "model.jaffle_shop.stg_orders",
+          "edge_count": 1
+        }
+      ]
     },
     "model.jaffle_shop.stg_supplies": {
       "unique_id": "model.jaffle_shop.stg_supplies",
@@ -1728,7 +1781,9 @@
         "row_count": null,
         "bytes": null,
         "has_stats": false
-      }
+      },
+      "relationships_count": 0,
+      "relationships_summary": []
     }
   },
   "sources": {
@@ -3178,5 +3233,64 @@
     }
   ],
   "ai_context": null,
-  "ai_key": null
+  "ai_key": null,
+  "relationships": [
+    {
+      "id": "0179ae84b0d0",
+      "from_unique_id": "model.jaffle_shop.order_items",
+      "from_column": "order_id",
+      "to_unique_id": "model.jaffle_shop.orders",
+      "to_column": "order_id",
+      "to_model_name": "orders",
+      "kind": "inferred",
+      "child_endpoint": "zero_or_one",
+      "parent_endpoint": "one_or_many",
+      "inference_source": "test",
+      "severity": "error",
+      "status": "pass",
+      "label": null,
+      "test_unique_id": "test.jaffle_shop.relationships_order_items_order_id__order_id__ref_orders_.a799023ee8",
+      "meta_file_path": null,
+      "is_synthetic": false,
+      "parent_column_exists": true
+    },
+    {
+      "id": "3762b937c896",
+      "from_unique_id": "model.jaffle_shop.orders",
+      "from_column": "customer_id",
+      "to_unique_id": "model.jaffle_shop.stg_customers",
+      "to_column": "customer_id",
+      "to_model_name": "stg_customers",
+      "kind": "inferred",
+      "child_endpoint": "zero_or_one",
+      "parent_endpoint": "one_or_many",
+      "inference_source": "test",
+      "severity": "error",
+      "status": "pass",
+      "label": null,
+      "test_unique_id": "test.jaffle_shop.relationships_orders_customer_id__customer_id__ref_stg_customers_.918495ce16",
+      "meta_file_path": null,
+      "is_synthetic": false,
+      "parent_column_exists": true
+    },
+    {
+      "id": "62020a06d175",
+      "from_unique_id": "model.jaffle_shop.stg_order_items",
+      "from_column": "order_id",
+      "to_unique_id": "model.jaffle_shop.stg_orders",
+      "to_column": "order_id",
+      "to_model_name": "stg_orders",
+      "kind": "inferred",
+      "child_endpoint": "one_and_only_one",
+      "parent_endpoint": "one_or_many",
+      "inference_source": "test",
+      "severity": "error",
+      "status": "pass",
+      "label": null,
+      "test_unique_id": "test.jaffle_shop.relationships_stg_order_items_order_id__order_id__ref_stg_orders_.dbe9930c54",
+      "meta_file_path": null,
+      "is_synthetic": false,
+      "parent_column_exists": true
+    }
+  ]
 }
