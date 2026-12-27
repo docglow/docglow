@@ -157,7 +157,7 @@ After `dbt build && docglow generate --enable-erd`, the ERD will show three edge
 
 ## Line ends
 
-When several relationships point at the same key column, each line ends at its own point on the table's edge, so you can follow and click every line on its own. The ends sit up to 14 px off a crowded key's row, and past about eight lines they get crowded.
+By default, when several relationships point at the same key column, each line ends at its own point on the table's edge, so you can follow and click every line on its own. The ends sit up to 14 px off a crowded key's row, and past about eight lines they get crowded.
 
 If you prefer all lines into a key to meet at one point in the middle of its row, set `line_ends` in `docglow.yml` and generate the site again:
 
@@ -173,7 +173,7 @@ ui:
 | `separate` *(default)* | Each line ends at its own point, and a click near the table selects the line under the pointer |
 | `shared` | Lines into one key join just before the table, and a click there selects the line drawn last |
 
-The same goes for several lines leaving one column, and for tables in **Compact** view, where all of a table's lines meet at one point.
+The setting also covers several lines leaving one column. A table in **Compact** view shows no column rows, so there it covers all the lines on one side of the table.
 
 ## Limitations
 

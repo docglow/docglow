@@ -6,9 +6,10 @@
  * one line. This module spreads the ends that share an anchor up and down the
  * table's side, so each edge can be followed all the way to the table.
  *
- * It runs after `assignEdgeLanes` and leaves every lane where it is. Ends are
- * ordered by their lanes instead: of the edges that come from above, the one
- * turning nearest the table ends highest, and of those from below, lowest.
+ * It runs after `assignEdgeLanes`, unless `ui.erd.line_ends` is `shared`, and
+ * leaves every lane where it is. Ends are ordered by their lanes instead: of
+ * the edges that come from above, the one turning nearest the table ends
+ * highest, and of those from below, lowest.
  * That way no edge's last stretch crosses the vertical of another edge into
  * the same key.
  *

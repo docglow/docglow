@@ -21,7 +21,9 @@
  *
  * Ends: edges into the same key column end a few px apart, at `data.ends`
  * (see `utils/erdEdgeEnds.ts`). Beside a close neighbour the line, its glyphs
- * and its click area all shrink to fit the space it has.
+ * and its click area all shrink to fit the space it has. With
+ * `ui.erd.line_ends: shared` there are no `data.ends`, and they all end on the
+ * anchor at full size.
  *
  * Special cases:
  *   - Self-referential FK (`from_unique_id === to_unique_id`): curved Bezier

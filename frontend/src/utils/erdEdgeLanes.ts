@@ -39,8 +39,9 @@
  *
  * Edges whose two ends sit at the same y take no lane; `assignEdgeEnds` may
  * give them a step. Endpoints shared by two edges (several FKs into one PK
- * column) are not crossings: those runs meet at the shared anchor, and
- * `assignEdgeEnds` then spreads them in an order that keeps them from crossing.
+ * column) are not crossings: those runs meet at the shared anchor. Unless
+ * `ui.erd.line_ends` is `shared`, `assignEdgeEnds` then spreads them in an
+ * order that keeps them from crossing.
  */
 
 /** Preferred distance between neighbouring lanes, in px. */
