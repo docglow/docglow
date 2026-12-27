@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/site'
 
 test.describe('Sidebar Navigation', () => {
   test.beforeEach(async ({ page }) => {
@@ -15,9 +15,7 @@ test.describe('Sidebar Navigation', () => {
 
   test('sidebar shows model and source counts in footer', async ({ page }) => {
     const sidebar = page.locator('aside')
-    // Footer text like "13 models · 6 sources"
-    await expect(sidebar.getByText(/\d+ models/)).toBeVisible()
-    await expect(sidebar.getByText(/\d+ sources/)).toBeVisible()
+    await expect(sidebar.getByText('13 models · 6 sources · 3 exposures', { exact: true })).toBeVisible()
   })
 
   test('lineage button navigates to lineage page', async ({ page }) => {
@@ -32,10 +30,12 @@ test.describe('Sidebar Navigation', () => {
   })
 
   test('clicking sidebar model navigates to model detail', async ({ page }) => {
-    // Click a known model leaf from the tree (e.g., "customers" under marts)
     const sidebar = page.locator('aside')
+    // Folders below the top level start collapsed.
+    await sidebar.getByRole('button', { name: /^marts/ }).click()
     await sidebar.getByRole('button', { name: 'customers', exact: true }).click()
-    await expect(page).toHaveURL(/#\/model\//)
+    await expect(page).toHaveURL(/#\/model\/model\.jaffle_shop\.customers$/)
+    await expect(page.locator('h1')).toHaveText('customers')
   })
 })
 
@@ -47,12 +47,14 @@ test.describe('Header', () => {
   test('displays project name and logo', async ({ page }) => {
     const header = page.locator('header')
     await expect(header).toBeVisible()
-    await expect(header.getByText('d++')).toBeVisible()
+    await expect(header.getByText('Docglow', { exact: true })).toBeVisible()
     await expect(header.getByText('jaffle_shop')).toBeVisible()
   })
 
   test('search button is visible with keyboard shortcut', async ({ page }) => {
-    await expect(page.getByText('Search...')).toBeVisible()
+    const searchButton = page.locator('header').getByRole('button', { name: /^Search/ })
+    await expect(searchButton).toBeVisible()
+    await expect(searchButton.locator('kbd')).toHaveText(/^(⌘|Ctrl)\+K$/)
   })
 
   test('theme toggle button is present', async ({ page }) => {

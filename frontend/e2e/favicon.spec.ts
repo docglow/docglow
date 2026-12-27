@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/site'
 
 test.describe('Favicon and Meta', () => {
   test('page has a favicon link', async ({ page }) => {
@@ -14,6 +14,8 @@ test.describe('Favicon and Meta', () => {
 
     const response = await page.goto(faviconHref!)
     expect(response?.status()).toBe(200)
+    // The preview server answers a missing file with index.html and a 200.
+    expect(response?.headers()['content-type']).toContain('image/svg+xml')
   })
 
   test('page title is docglow', async ({ page }) => {

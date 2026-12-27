@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures/site'
 
 test.describe('Keyboard Navigation & Accessibility', () => {
   test.beforeEach(async ({ page }) => {
