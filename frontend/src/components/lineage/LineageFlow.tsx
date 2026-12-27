@@ -649,7 +649,8 @@ function LineageFlowInner({
 
   // Column lines end at the measured place of each column's handle. React Flow
   // measures a box again when its size changes, which misses a column list that was
-  // scrolled before one of its columns was picked, so ask for it.
+  // scrolled before one of its columns was picked, so ask for it. DagNode asks for
+  // a scroll after that.
   const updateNodeInternals = useUpdateNodeInternals()
   useEffect(() => {
     if (columnTrace) updateNodeInternals([...columnTrace.highlightedColumns.keys()])
