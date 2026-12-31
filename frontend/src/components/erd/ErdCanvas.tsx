@@ -58,11 +58,18 @@ import {
   type ErdNodePosition,
 } from '../../utils/erdLayout'
 import {
+  routeEdges,
+  type EdgeDetour,
+  type TableBox,
+  type TableSide,
+} from '../../utils/erdEdgeDetours'
+import {
   assignEdgeEnds,
+  END_REACH,
   type EdgeEnds,
   type EndEdgeInput,
 } from '../../utils/erdEdgeEnds'
-import { assignEdgeLanes, type EdgeLane } from '../../utils/erdEdgeLanes'
+import type { EdgeLane } from '../../utils/erdEdgeLanes'
 import {
   pickEdgeHandles,
   pickSelfLoopHandles,
@@ -117,11 +124,12 @@ const GENERIC_HANDLES: ReadonlySet<string> = new Set([
   'target-right',
 ])
 
-/** A relationship with its chosen handles, vertical lane and end points. */
+/** A relationship with its chosen handles, its lane or detour, and its ends. */
 interface RoutedEdge {
   readonly rel: ErdRelationship
   readonly handles: ErdHandlePair
   readonly lane: EdgeLane | undefined
+  readonly detour: EdgeDetour | undefined
   readonly ends: EdgeEnds | undefined
 }
 
@@ -159,6 +167,9 @@ function estimateHeight(visibleColumns: readonly string[]): number {
 /** px a handle anchor sits outside its table's side: half of React Flow's 5 px
  *  minimum handle, less the node's 1 px border. */
 const ANCHOR_OUTSET = 1.5
+
+const anchorX = (table: TableBox, side: TableSide): number =>
+  side === 'right' ? table.right + ANCHOR_OUTSET : table.left - ANCHOR_OUTSET
 
 /** Stable empty-object reference for the project-overrides selector — avoids
  *  re-render loops from a fresh `{}` literal on every store read. */
@@ -380,24 +391,36 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
   // Skip relationships whose endpoints aren't in the rendered set —
   // defensive; shouldn't happen in practice but stay resilient.
   const routedEdges = useMemo<readonly RoutedEdge[]>(() => {
+    const visibleColumns = new Map<string, readonly string[]>()
+    const boxes = new Map<string, TableBox>()
+    for (const uid of modelUids) {
+      const pos = projectOverrides[uid] ?? positions[uid]
+      if (!models[uid] || !pos) continue
+      const columns = visibleColumnNames(
+        models[uid],
+        effectiveStates[uid] ?? 'compact',
+        keyColumnSets[uid],
+      )
+      visibleColumns.set(uid, columns)
+      boxes.set(uid, {
+        id: uid,
+        left: pos.x,
+        right: pos.x + TABLE_W,
+        top: pos.y,
+        bottom: pos.y + estimateHeight(columns),
+      })
+    }
+
     const routed = relationships
       .filter((rel) => {
         if (rel.parent_column_exists === false) return false
         if (rel.to_unique_id === '') return false
-        if (!models[rel.from_unique_id]) return false
-        if (!models[rel.to_unique_id]) return false
-        if (!positions[rel.from_unique_id]) return false
-        if (!positions[rel.to_unique_id]) return false
-        return true
+        return boxes.has(rel.from_unique_id) && boxes.has(rel.to_unique_id)
       })
       .map((rel) => {
         const isSelfLoop = rel.from_unique_id === rel.to_unique_id
-        // Pick handle pair based on EFFECTIVE position (override > computed)
-        // so dragged nodes pick the correct left/right handle on rerender.
-        const fromPos =
-          projectOverrides[rel.from_unique_id] ?? positions[rel.from_unique_id]
-        const toPos =
-          projectOverrides[rel.to_unique_id] ?? positions[rel.to_unique_id]
+        const fromTable = boxes.get(rel.from_unique_id)!
+        const toTable = boxes.get(rel.to_unique_id)!
 
         const fromState = effectiveStates[rel.from_unique_id] ?? 'compact'
         const toState = effectiveStates[rel.to_unique_id] ?? 'compact'
@@ -419,90 +442,93 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
               )
             : (keyColumnSets[rel.to_unique_id]?.has(rel.to_column) ?? false)
 
-        const handles = isSelfLoop
-          ? pickSelfLoopHandles({
-              state: fromState,
-              fromHasColumn,
-              toHasColumn,
-              fromColumn: rel.from_column,
-              toColumn: rel.to_column,
-            })
-          : pickEdgeHandles({
-              fromX: fromPos.x,
-              toX: toPos.x,
-              fromState,
-              toState,
-              fromHasColumn,
-              toHasColumn,
-              fromColumn: rel.from_column,
-              toColumn: rel.to_column,
-            })
+        // Handles on the sides facing each other at the tables' EFFECTIVE
+        // positions (override > computed), unless a detour names other sides.
+        const pickHandles = (sides?: EdgeDetour): ErdHandlePair =>
+          isSelfLoop
+            ? pickSelfLoopHandles({
+                state: fromState,
+                fromHasColumn,
+                toHasColumn,
+                fromColumn: rel.from_column,
+                toColumn: rel.to_column,
+              })
+            : pickEdgeHandles({
+                fromX: fromTable.left,
+                toX: toTable.left,
+                fromState,
+                toState,
+                fromHasColumn,
+                toHasColumn,
+                fromColumn: rel.from_column,
+                toColumn: rel.to_column,
+                sides,
+              })
+        const handles = pickHandles()
 
-        // Estimated anchor points, used only to pick each edge's lane and
-        // the offsets of its ends. ErdEdge still draws from React Flow's
-        // measured handle positions.
+        // Estimated anchor points, used only to pick each edge's lane or
+        // detour and the offsets of its ends. ErdEdge still draws from React
+        // Flow's measured handle positions.
         const fromRight = handles.sourceHandle.startsWith('source-right')
         const toRight = handles.targetHandle.startsWith('target-right')
-        const fromColumns = visibleColumnNames(
-          models[rel.from_unique_id],
-          fromState,
-          keyColumnSets[rel.from_unique_id],
-        )
-        const toColumns = visibleColumnNames(
-          models[rel.to_unique_id],
-          toState,
-          keyColumnSets[rel.to_unique_id],
-        )
         const anchors: EndEdgeInput = {
           id: rel.id,
-          fromX:
-            fromPos.x +
-            (fromRight ? TABLE_W + ANCHOR_OUTSET : -ANCHOR_OUTSET),
+          fromX: anchorX(fromTable, fromRight ? 'right' : 'left'),
           fromY:
-            fromPos.y +
+            fromTable.top +
             estimateAnchorOffsetY(
-              fromColumns,
+              visibleColumns.get(rel.from_unique_id)!,
               GENERIC_HANDLES.has(handles.sourceHandle) ? null : rel.from_column,
             ),
-          toX: toPos.x + (toRight ? TABLE_W + ANCHOR_OUTSET : -ANCHOR_OUTSET),
+          toX: anchorX(toTable, toRight ? 'right' : 'left'),
           toY:
-            toPos.y +
+            toTable.top +
             estimateAnchorOffsetY(
-              toColumns,
+              visibleColumns.get(rel.to_unique_id)!,
               GENERIC_HANDLES.has(handles.targetHandle) ? null : rel.to_column,
             ),
-          fromTable: {
-            id: rel.from_unique_id,
-            top: fromPos.y,
-            bottom: fromPos.y + estimateHeight(fromColumns),
-          },
-          toTable: {
-            id: rel.to_unique_id,
-            top: toPos.y,
-            bottom: toPos.y + estimateHeight(toColumns),
-          },
+          fromTable,
+          toTable,
         }
 
-        return { rel, handles, anchors, isSelfLoop }
+        return { rel, handles, pickHandles, anchors, isSelfLoop }
       })
 
-    const lanes = assignEdgeLanes(
+    const { lanes, detours } = routeEdges(
       routed.filter((r) => !r.isSelfLoop).map((r) => r.anchors),
+      {
+        tables: [...boxes.values()],
+        moved: new Set(Object.keys(projectOverrides)),
+        endReach: separateEnds ? END_REACH : 0,
+      },
     )
+    const drawn = routed.map((r) => {
+      const detour = detours.get(r.rel.id)
+      if (!detour) return { ...r, detour }
+      const anchors: EndEdgeInput = {
+        ...r.anchors,
+        fromX: anchorX(boxes.get(r.rel.from_unique_id)!, detour.fromSide),
+        toX: anchorX(boxes.get(r.rel.to_unique_id)!, detour.toSide),
+      }
+      return { ...r, detour, anchors, handles: r.pickHandles(detour) }
+    })
     const ends = separateEnds
       ? assignEdgeEnds(
-          routed.map((r) => r.anchors),
+          drawn.map((r) => r.anchors),
           lanes,
+          detours,
         )
       : undefined
-    return routed.map(({ rel, handles }) => ({
+    return drawn.map(({ rel, handles, detour }) => ({
       rel,
       handles,
       lane: lanes.get(rel.id),
+      detour,
       ends: ends?.get(rel.id),
     }))
   }, [
     relationships,
+    modelUids,
     models,
     positions,
     projectOverrides,
@@ -513,7 +539,7 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
 
   const rfEdges = useMemo<Edge[]>(
     () =>
-      routedEdges.map(({ rel, handles, lane, ends }) => ({
+      routedEdges.map(({ rel, handles, lane, detour, ends }) => ({
         id: rel.id,
         source: rel.from_unique_id,
         target: rel.to_unique_id,
@@ -524,6 +550,7 @@ function ErdCanvasInner({ models, relationships, mode = 'standalone' }: ErdCanva
           rel,
           selected: selectedEdgeId === rel.id,
           lane,
+          detour,
           ends,
         },
         selectable: false,

@@ -124,6 +124,30 @@ describe('pickEdgeHandles', () => {
     })
   })
 
+  // Intent, from the defect found while checking #192: a line led around a
+  // dragged table leaves both tables where its path starts and ends, which can
+  // be on the same side.
+  it('uses the sides a detour names instead of the facing ones', () => {
+    const args = {
+      fromX: 440,
+      toX: 380,
+      fromState: 'keys',
+      fromHasColumn: true,
+      toHasColumn: true,
+      fromColumn: 'studio_id',
+      toColumn: 'studio_id',
+      sides: { fromSide: 'right', toSide: 'right' },
+    } as const
+    expect(pickEdgeHandles({ ...args, toState: 'keys' })).toEqual({
+      sourceHandle: 'source-right-studio_id',
+      targetHandle: 'target-right-studio_id',
+    })
+    expect(pickEdgeHandles({ ...args, toState: 'compact' })).toEqual({
+      sourceHandle: 'source-right-studio_id',
+      targetHandle: 'target-right',
+    })
+  })
+
   it('falls back to generic when from-column is not rendered', () => {
     expect(
       pickEdgeHandles({

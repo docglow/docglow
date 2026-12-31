@@ -6,9 +6,9 @@
  * one line. This module spreads the ends that share an anchor up and down the
  * table's side, so each edge can be followed all the way to the table.
  *
- * It runs after `assignEdgeLanes`, unless `ui.erd.line_ends` is `shared`, and
- * leaves every lane where it is. Ends are ordered by their lanes instead: of
- * the edges that come from above, the one turning nearest the table ends
+ * It runs after `routeEdges`, unless `ui.erd.line_ends` is `shared`, and leaves
+ * every lane and detour where it is. Ends are ordered by them instead: of the
+ * edges that come from above, the one turning nearest the table ends
  * highest, and of those from below, lowest.
  * That way no edge's last stretch crosses the vertical of another edge into
  * the same key.
@@ -23,6 +23,7 @@
  * any other edge turns, and crosses the gap at the height of its crowded end.
  */
 
+import type { EdgeDetour } from './erdEdgeDetours'
 import {
   LANE_MARGIN,
   laneX,
@@ -33,7 +34,7 @@ import {
 import { ROW_H_COL } from './erdNodeDimensions'
 
 /** Furthest a shared end may sit from its anchor: 3 px past the row's edge. */
-const END_REACH = ROW_H_COL / 2 + 3
+export const END_REACH = ROW_H_COL / 2 + 3
 /**
  * Share of the distance to the next anchor on the same side that a group of
  * ends may use. Under a half, so two busy rows keep a gap between them. The
@@ -105,11 +106,17 @@ function toEnd(
   edge: EndEdgeInput,
   side: 'from' | 'to',
   lane: EdgeLane | undefined,
+  detour: EdgeDetour | undefined,
 ): End {
-  const [table, x, y, farY] =
+  const [table, x, y, otherY] =
     side === 'from'
       ? [edge.fromTable, edge.fromX, edge.fromY, edge.toY]
       : [edge.toTable, edge.toX, edge.toY, edge.fromY]
+  // A loop heads for where it crosses, not straight for its other end.
+  const farY = detour && detour.fromX !== detour.toX ? detour.crossY : otherY
+  const turnX =
+    detour?.[side === 'from' ? 'fromX' : 'toX'] ??
+    laneX(lane, edge.fromX, edge.toX)
   const end = { edgeId: edge.id, side, table, x, y }
   // ErdEdge draws a self-loop close to the table, leaving upwards and coming
   // back from below.
@@ -119,7 +126,7 @@ function toEnd(
   return {
     ...end,
     heading: Math.abs(farY - y) < STRAIGHT_EPSILON ? 0 : Math.sign(farY - y),
-    turn: Math.abs(laneX(lane, edge.fromX, edge.toX) - x),
+    turn: Math.abs(turnX - x),
   }
 }
 
@@ -167,19 +174,23 @@ function straightEnds(
  * Give each edge end that shares its anchor a point of its own.
  *
  * @param edges - edge anchors in canvas px, self-loops included.
- * @param lanes - the lanes `assignEdgeLanes` gave the same edges.
+ * @param lanes - the lanes `routeEdges` gave the same edges.
+ * @param detours - the detours it gave some of them, which override their lanes.
  * @returns ends per edge id. Edges alone at both of their anchors are absent.
  */
 export function assignEdgeEnds(
   edges: readonly EndEdgeInput[],
   lanes: ReadonlyMap<string, EdgeLane>,
+  detours: ReadonlyMap<string, EdgeDetour> = new Map(),
 ): ReadonlyMap<string, EdgeEnds> {
   // One side of one table → anchor y → the ends there.
   const sides = new Map<string, Map<number, End[]>>()
   for (const edge of edges) {
+    const lane = lanes.get(edge.id)
+    const detour = detours.get(edge.id)
     for (const end of [
-      toEnd(edge, 'from', lanes.get(edge.id)),
-      toEnd(edge, 'to', lanes.get(edge.id)),
+      toEnd(edge, 'from', lane, detour),
+      toEnd(edge, 'to', lane, detour),
     ]) {
       const key = `${end.table.id}|${end.x}`
       const anchors = sides.get(key) ?? new Map<number, End[]>()
@@ -223,7 +234,9 @@ export function assignEdgeEnds(
     const from = placed.from.get(edge.id)!
     const to = placed.to.get(edge.id)!
     if (from.spacing === undefined && to.spacing === undefined) continue
-    const straight = Math.abs(edge.fromY - edge.toY) < STRAIGHT_EPSILON
+    const straight =
+      !detours.has(edge.id) &&
+      Math.abs(edge.fromY - edge.toY) < STRAIGHT_EPSILON
     result.set(edge.id, straight ? straightEnds(edge, from, to) : { from, to })
   }
   return result

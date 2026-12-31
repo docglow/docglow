@@ -25,6 +25,9 @@
  * `ui.erd.line_ends: shared` there are no `data.ends`, and they all end on the
  * anchor at full size.
  *
+ * Detours: an edge that a dragged table would hide follows `data.detour`
+ * instead (see `utils/erdEdgeDetours.ts`), with up to four turns.
+ *
  * Special cases:
  *   - Self-referential FK (`from_unique_id === to_unique_id`): curved Bezier
  *     loop instead of an orthogonal H-V-H path. Glyphs suppressed because the
@@ -37,6 +40,7 @@
 import { useCallback } from 'react'
 import { Position, type EdgeProps } from '@xyflow/react'
 import type { ErdEndpoint, ErdRelationship, ErdStatus } from '../../types'
+import type { EdgeDetour } from '../../utils/erdEdgeDetours'
 import type { EdgeEnds } from '../../utils/erdEdgeEnds'
 import { laneX, type EdgeLane } from '../../utils/erdEdgeLanes'
 
@@ -45,7 +49,7 @@ export interface ErdEdgeData {
   readonly selected?: boolean
   /**
    * This edge's vertical lane within its channel, assigned by `ErdCanvas`
-   * via `assignEdgeLanes`. Absent → turn at `ends.stepX` or the gap midpoint.
+   * via `routeEdges`. Absent → turn at `ends.stepX` or the gap midpoint.
    */
   readonly lane?: EdgeLane
   /**
@@ -53,6 +57,8 @@ export interface ErdEdgeData {
    * `assignEdgeEnds`. Absent → on the anchors.
    */
   readonly ends?: EdgeEnds
+  /** The edge's own path, from `routeEdges` too. Overrides `lane`. */
+  readonly detour?: EdgeDetour
 }
 
 const STATUS_COLOR: Record<ErdStatus, string> = {
@@ -82,12 +88,37 @@ interface HitArea {
   readonly width: number
 }
 
-function buildOrthogonalPath(
-  from: { x: number; y: number },
-  to: { x: number; y: number },
+interface Point {
+  readonly x: number
+  readonly y: number
+}
+
+/** Every point an orthogonal edge turns at, with its two ends. */
+function buildCorners(
+  from: Point,
+  to: Point,
   turnX: number,
-): string {
-  return `M ${from.x} ${from.y} H ${turnX} V ${to.y} H ${to.x}`
+  detour: EdgeDetour | undefined,
+): readonly Point[] {
+  const { fromX, crossY, toX } = detour ?? { fromX: turnX, crossY: to.y, toX: turnX }
+  if (fromX === toX) {
+    return [from, { x: fromX, y: from.y }, { x: fromX, y: to.y }, to]
+  }
+  return [
+    from,
+    { x: fromX, y: from.y },
+    { x: fromX, y: crossY },
+    { x: toX, y: crossY },
+    { x: toX, y: to.y },
+    to,
+  ]
+}
+
+/** The path through `corners`, which starts out horizontal and then alternates. */
+function buildOrthogonalPath(corners: readonly Point[]): string {
+  const [{ x, y }, ...rest] = corners
+  const steps = rest.map((p, i) => (i % 2 === 0 ? `H ${p.x}` : `V ${p.y}`))
+  return `M ${x} ${y} ${steps.join(' ')}`
 }
 
 /**
@@ -96,20 +127,23 @@ function buildOrthogonalPath(
  * under the pointer and not on whichever was drawn last.
  */
 function buildHitAreas(
-  from: { x: number; y: number },
-  to: { x: number; y: number },
-  turnX: number,
+  corners: readonly Point[],
   ends: EdgeEnds,
 ): readonly HitArea[] {
   const beside = (spacing = Infinity) => Math.min(HIT_WIDTH, spacing)
-  return [
-    {
-      d: `M ${from.x} ${from.y} H ${turnX}`,
-      width: beside(ends.from.spacing),
-    },
-    { d: `M ${turnX} ${from.y} V ${to.y}`, width: HIT_WIDTH },
-    { d: `M ${turnX} ${to.y} H ${to.x}`, width: beside(ends.to.spacing) },
-  ]
+  const last = corners.length - 2
+  return corners.slice(0, -1).map((a, i) => {
+    const b = corners[i + 1]
+    return {
+      d: `M ${a.x} ${a.y} ${i % 2 === 0 ? `H ${b.x}` : `V ${b.y}`}`,
+      width:
+        i === 0
+          ? beside(ends.from.spacing)
+          : i === last
+            ? beside(ends.to.spacing)
+            : HIT_WIDTH,
+    }
+  })
 }
 
 function buildSelfLoopPath(
@@ -263,12 +297,13 @@ export function ErdEdge(props: EdgeProps) {
 
   const turnX =
     ends?.stepX ?? laneX(edgeData?.lane, fromAnchor.x, toAnchor.x)
+  const corners = buildCorners(fromAnchor, toAnchor, turnX, edgeData?.detour)
   const path = isSelfRef
     ? buildSelfLoopPath(fromAnchor, toAnchor)
-    : buildOrthogonalPath(fromAnchor, toAnchor, turnX)
+    : buildOrthogonalPath(corners)
   const hitAreas =
     ends && !isSelfRef
-      ? buildHitAreas(fromAnchor, toAnchor, turnX, ends)
+      ? buildHitAreas(corners, ends)
       : [{ d: path, width: HIT_WIDTH }]
 
   // Thinner past about a dozen edges, so a gap stays between their ends.
