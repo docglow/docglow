@@ -5,13 +5,15 @@ import {
   MiniMap,
   ReactFlowProvider,
   useReactFlow,
+  useUpdateNodeInternals,
   MarkerType,
   Position,
+  type Dimensions,
   type Node,
   type Edge,
   type NodeTypes,
   type NodeMouseHandler,
-  type NodeChange,
+  type OnNodesChange,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import dagre from 'dagre'
@@ -37,6 +39,13 @@ const RESOURCE_COLORS: Record<string, string> = {
   snapshot: '#7c3aed',
   exposure: '#d97706',
   metric: '#7c3aed',
+}
+
+// Outside the component because a new function on each render would redraw every
+// minimap shape on each drag step.
+function minimapNodeColor(node: Node): string {
+  if (node.id.startsWith('folder:')) return '#64748b'
+  return RESOURCE_COLORS[(node.data as Record<string, unknown>)?.resource_type as string] ?? '#6b7280'
 }
 
 function LayerBandNode({ data }: { data: { label: string; color: string; width: number; height: number } }) {
@@ -422,6 +431,9 @@ function LineageFlowInner({
   const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isDraggingRef = useRef(false)
   const [dragOverrides, setDragOverrides] = useState<Record<string, { x: number; y: number }>>({})
+  // Box sizes as React Flow measured them. The minimap leaves out any node that
+  // doesn't carry its size.
+  const [measuredSizes, setMeasuredSizes] = useState<Readonly<Record<string, Dimensions>>>({})
 
   // Hover highlighting disabled — caused flicker when rapidly moving across nodes.
 
@@ -624,6 +636,26 @@ function LineageFlowInner({
     return [...bandNodes, ...dataNodes]
   }, [layout.nodes, folderData, expandedFolders, layerBands, modelColumns, columnLineageData, upstreamColumnLineageIds, columnTrace, effectiveExpandedIds, autoExpandNodeIds])
 
+  // Apart from rfNodes, so that a new size doesn't rebuild every node's `data` and
+  // redraw every box.
+  const sizedNodes = useMemo(
+    () =>
+      rfNodes.map((node) => {
+        const measured = measuredSizes[node.id]
+        return measured ? { ...node, measured } : node
+      }),
+    [rfNodes, measuredSizes],
+  )
+
+  // Column lines end at the measured place of each column's handle. React Flow
+  // measures a box again when its size changes, which misses a column list that was
+  // scrolled before one of its columns was picked, so ask for it. DagNode asks for
+  // a scroll after that.
+  const updateNodeInternals = useUpdateNodeInternals()
+  useEffect(() => {
+    if (columnTrace) updateNodeInternals([...columnTrace.highlightedColumns.keys()])
+  }, [columnTrace, updateNodeInternals])
+
   // Reset drag overrides when the layout recomputes (depth/filter changes)
   const layoutRef = useRef(layout)
   useEffect(() => {
@@ -640,7 +672,7 @@ function LineageFlowInner({
   const displayNodes = useMemo((): Node[] => {
     const hasDragOverrides = Object.keys(dragOverrides).length > 0
 
-    return rfNodes.map(node => {
+    return sizedNodes.map(node => {
       const override = hasDragOverrides ? dragOverrides[node.id] : undefined
       const isBand = node.id.startsWith('__layer_band_')
 
@@ -677,23 +709,31 @@ function LineageFlowInner({
         } : {}),
       }
     })
-  }, [rfNodes, dragOverrides, highlightedSet, pinnedIds, columnTrace, columnLineageData, upstreamColumnLineageIds])
+  }, [sizedNodes, dragOverrides, highlightedSet, pinnedIds, columnTrace, columnLineageData, upstreamColumnLineageIds])
 
-  // Handle node drag changes
-  const handleNodesChange = useCallback((changes: NodeChange[]) => {
-    // Only process position changes from dragging
-    const positionChanges = changes.filter(
-      (c): c is NodeChange & { type: 'position'; id: string; position?: { x: number; y: number } } =>
-        c.type === 'position' && 'position' in c && c.position != null
-    )
-    if (positionChanges.length === 0) return
-    setDragOverrides(prev => {
-      const next = { ...prev }
-      for (const change of positionChanges) {
-        next[change.id] = { x: change.position!.x, y: change.position!.y }
+  // `nodes` is controlled, so React Flow keeps a drag step or a measured size only
+  // if it comes back through that prop.
+  const handleNodesChange: OnNodesChange = useCallback((changes) => {
+    const moved: Record<string, { x: number; y: number }> = {}
+    const resized: Record<string, Dimensions> = {}
+    for (const change of changes) {
+      if (change.type === 'position' && change.position) {
+        moved[change.id] = change.position
+      } else if (
+        change.type === 'dimensions' &&
+        change.dimensions &&
+        // With a size, a layer band would fill the minimap as a solid block.
+        !change.id.startsWith('__layer_band_')
+      ) {
+        resized[change.id] = change.dimensions
       }
-      return next
-    })
+    }
+    if (Object.keys(moved).length > 0) {
+      setDragOverrides((prev) => ({ ...prev, ...moved }))
+    }
+    if (Object.keys(resized).length > 0) {
+      setMeasuredSizes((prev) => ({ ...prev, ...resized }))
+    }
   }, [])
 
   // Shared marker definitions — avoids creating per-edge marker objects
@@ -915,10 +955,7 @@ function LineageFlowInner({
         )}
       </Controls>
       <MiniMap
-        nodeColor={(node) => {
-          if (node.id.startsWith('folder:')) return '#64748b'
-          return RESOURCE_COLORS[(node.data as Record<string, unknown>)?.resource_type as string] ?? '#6b7280'
-        }}
+        nodeColor={minimapNodeColor}
         maskColor="rgba(0,0,0,0.25)"
         pannable
         zoomable

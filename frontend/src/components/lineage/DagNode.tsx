@@ -1,5 +1,5 @@
 import { memo, useCallback } from 'react'
-import { Handle, Position, type NodeProps } from '@xyflow/react'
+import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
 import { useColumnHighlightStore } from '../../stores/columnHighlightStore'
 
 const RESOURCE_COLORS: Record<string, string> = {
@@ -70,6 +70,7 @@ function DagNodeComponent({ data, id }: NodeProps) {
   )
   const toggleNodeExpanded = useColumnHighlightStore(s => s.toggleNodeExpanded)
   const selectColumn = useColumnHighlightStore(s => s.selectColumn)
+  const updateNodeInternals = useUpdateNodeInternals()
 
   const handleExpandClick = useCallback((e: React.MouseEvent) => {
     e.stopPropagation()
@@ -186,6 +187,10 @@ function DagNodeComponent({ data, id }: NodeProps) {
         {isExpanded && columns && (
           <div
             className="dag-node-columns"
+            // Traced lines end at these rows, so they are measured again as the rows
+            // move. Only in a trace: a box's other lines leave from its first column's
+            // row, and measuring would carry them out of the box with it.
+            onScroll={highlightedColumns ? () => updateNodeInternals(id) : undefined}
             style={{
               borderTop: '1px solid var(--border, #e2e8f0)',
               border: '1px solid var(--border, #e2e8f0)',
