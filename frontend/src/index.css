@@ -1,4 +1,9 @@
-@import "tailwindcss";
+/* By default Tailwind reads every file under frontend/, so a class name in a
+   test, or a word in the favicon, adds a rule here and renames both hashed
+   bundle files. */
+@import "tailwindcss" source(".");
+@source "../index.html";
+@source not "./__tests__";
 
 @theme {
   --color-primary: #2563eb;
