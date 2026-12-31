@@ -97,6 +97,24 @@ test('tag filter restores from URL params on load', async ({ page }) => {
   await expect(footer(page, '3 of 13')).toBeVisible()
 })
 
+// What a site built before the fix wrote when a tag was picked at /: alone, with
+// the page opened next, and with a later pick there. Mail tools add their own part.
+for (const [old, moved, models] of [
+  ['/?tags=finance', '/#/?tags=finance', '3 of 13'],
+  ['/?tags=finance&utm_source=mail', '/?utm_source=mail#/?tags=finance', '3 of 13'],
+  ['/?tags=finance&tagMode=exclude#/lineage', '/#/lineage?tags=finance&tagMode=exclude', '10 of 13'],
+  ['/?tags=finance#/lineage?tags=staging', '/#/lineage?tags=staging', '4 of 13'],
+]) {
+  test(`an older link still filters: ${old}`, async ({ page }) => {
+    await page.goto(old)
+    await expect(footer(page, models)).toBeVisible()
+    await expect(page).toHaveURL(moved)
+
+    await sidebar(page).getByRole('button', { name: 'Clear' }).click()
+    await expectLinkRestores(page, '13')
+  })
+}
+
 test('a tag picked at a column link keeps the page and the column', async ({ page }) => {
   await page.goto('/#/model/model.jaffle_shop.orders#col-order_total')
   await tagChip(page, 'finance').click()

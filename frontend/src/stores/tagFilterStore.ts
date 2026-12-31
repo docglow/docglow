@@ -26,6 +26,11 @@ function readHash() {
 const escapeTag = (tag: string) => tag.replace(/[%,]/g, encodeURIComponent)
 const unescapeTag = (tag: string) => tag.replace(/%(?:25|2C)/gi, decodeURIComponent)
 
+function parseTags(params: URLSearchParams): { tags: string[]; mode: FilterMode } {
+  const tags = (params.get('tags') ?? '').split(',').filter(Boolean).map(unescapeTag)
+  return { tags, mode: params.get('tagMode') === 'exclude' ? 'exclude' : 'include' }
+}
+
 function writeToUrl(selected: ReadonlySet<string>, mode: FilterMode) {
   if (typeof window === 'undefined') return
 
@@ -52,15 +57,30 @@ function writeToUrl(selected: ReadonlySet<string>, mode: FilterMode) {
 export function readTagsFromUrl(): { tags: string[]; mode: FilterMode } {
   if (typeof window === 'undefined') return { tags: [], mode: 'include' }
 
-  const { params } = readHash()
-  const raw = params.get('tags')
-  const mode = params.get('tagMode') === 'exclude' ? 'exclude' : 'include'
-  const tags = raw ? raw.split(',').filter(Boolean).map(unescapeTag) : []
+  return parseTags(readHash().params)
+}
 
-  return { tags, mode }
+/**
+ * Older sites put a tag picked at the bare address before the # (/?tags=a) and
+ * left it there while later picks went after it, so tags after the # win. The
+ * old ones are moved, not only read, or a cleared filter would return on reload.
+ */
+function moveOldTagsIntoHash() {
+  if (typeof window === 'undefined') return
+
+  const url = new URL(window.location.href)
+  if (!url.searchParams.has('tags')) return
+
+  const old = parseTags(url.searchParams)
+  url.searchParams.delete('tags')
+  url.searchParams.delete('tagMode')
+  window.history.replaceState(window.history.state, '', url)
+
+  if (readTagsFromUrl().tags.length === 0) writeToUrl(new Set(old.tags), old.mode)
 }
 
 export const useTagFilterStore = create<TagFilterState>((set, get) => {
+  moveOldTagsIntoHash()
   const initial = readTagsFromUrl()
 
   return {
