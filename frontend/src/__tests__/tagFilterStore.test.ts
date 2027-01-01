@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { useTagFilterStore, readTagsFromUrl } from '../stores/tagFilterStore'
 
+// DOC-83: the tag filter is kept in the address so a filtered view can be
+// shared. e2e/tag-filter.spec.ts owns following and reopening such links.
+
 function setHash(hash: string) {
-  window.location.hash = hash
+  window.history.replaceState(null, '', hash)
 }
 
 describe('tagFilterStore', () => {
@@ -11,7 +14,6 @@ describe('tagFilterStore', () => {
     // Reset store to clean state between tests
     useTagFilterStore.setState({ selected: new Set(), mode: 'include' })
     setHash('#/')
-    vi.spyOn(window.history, 'replaceState').mockImplementation(() => {})
   })
 
   describe('toggle', () => {
@@ -42,12 +44,31 @@ describe('tagFilterStore', () => {
       expect(selected.size).toBe(2)
     })
 
-    it('calls history.replaceState to persist to URL', () => {
+    it('persists to the URL without adding a history entry', () => {
+      const entries = window.history.length
       useTagFilterStore.getState().toggle('finance')
 
-      expect(window.history.replaceState).toHaveBeenCalled()
-      const lastCall = vi.mocked(window.history.replaceState).mock.lastCall!
-      expect(lastCall[2]).toContain('tags=finance')
+      expect(window.location.hash).toBe('#/?tags=finance')
+      expect(window.history.length).toBe(entries)
+    })
+
+    it('keeps the other params and puts a column anchor after them', () => {
+      setHash('#/model/orders?view=all#col-id')
+      useTagFilterStore.getState().toggle('finance')
+      expect(window.location.hash).toBe('#/model/orders?view=all&tags=finance#col-id')
+    })
+
+    // A quoted column can be named "active?", and the app's column links hold the raw name.
+    it('keeps a question mark in a column anchor', () => {
+      setHash('#/model/orders#col-active?')
+      useTagFilterStore.getState().toggle('finance')
+      expect(window.location.hash).toBe('#/model/orders?tags=finance#col-active?')
+    })
+
+    // dbt keeps tags='finance,daily' as one tag.
+    it('writes a tag with a comma so that it reads back as one tag', () => {
+      useTagFilterStore.getState().toggle('finance,daily')
+      expect(readTagsFromUrl().tags).toEqual(['finance,daily'])
     })
   })
 
@@ -67,17 +88,14 @@ describe('tagFilterStore', () => {
       useTagFilterStore.getState().toggle('finance')
       useTagFilterStore.getState().setMode('exclude')
 
-      const lastCall = vi.mocked(window.history.replaceState).mock.lastCall!
-      expect(lastCall[2]).toContain('tagMode=exclude')
+      expect(window.location.hash).toBe('#/?tags=finance&tagMode=exclude')
     })
 
     it('omits tagMode from URL when mode is include (default)', () => {
       useTagFilterStore.getState().toggle('finance')
       useTagFilterStore.getState().setMode('include')
 
-      const lastCall = vi.mocked(window.history.replaceState).mock.lastCall!
-      const url = lastCall[2] as string
-      expect(url).not.toContain('tagMode')
+      expect(window.location.hash).toBe('#/?tags=finance')
     })
   })
 
@@ -97,10 +115,7 @@ describe('tagFilterStore', () => {
       useTagFilterStore.getState().toggle('finance')
       useTagFilterStore.getState().clear()
 
-      const lastCall = vi.mocked(window.history.replaceState).mock.lastCall!
-      const url = lastCall[2] as string
-      expect(url).not.toContain('tags=')
-      expect(url).not.toContain('tagMode')
+      expect(window.location.hash).toBe('#/')
     })
   })
 
@@ -155,5 +170,18 @@ describe('readTagsFromUrl', () => {
     setHash('#/lineage?tags=staging,production')
     const result = readTagsFromUrl()
     expect(result.tags).toEqual(['staging', 'production'])
+  })
+
+  it.each([
+    ['after them', '#/model/orders?tags=finance#col-id'],
+    ['before them, as in links from older sites', '#/model/orders#col-id?tags=finance'],
+  ])('reads tags with a column anchor %s', (_, hash) => {
+    setHash(hash)
+    expect(readTagsFromUrl().tags).toEqual(['finance'])
+  })
+
+  it('reads a percent sign as older sites wrote it', () => {
+    setHash('#/?tags=100%25+tested')
+    expect(readTagsFromUrl().tags).toEqual(['100% tested'])
   })
 })

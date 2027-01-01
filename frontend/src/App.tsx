@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { HashRouter, Routes, Route } from 'react-router-dom'
+import { HashRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { MainLayout } from './components/layout/MainLayout'
 import { SearchModal } from './components/search/SearchModal'
 import { Overview } from './pages/Overview'
@@ -14,12 +14,19 @@ import { LayersPage } from './pages/LayersPage'
 import { SearchPage } from './pages/SearchPage'
 import { useProjectStore } from './stores/projectStore'
 import { useSearchStore } from './stores/searchStore'
+import { keepTagsInUrl } from './stores/tagFilterStore'
 import type { DocglowData } from './types'
 
 declare global {
   interface Window {
     __DOCGLOW_DATA__?: DocglowData
   }
+}
+
+function TagFilterUrl() {
+  const location = useLocation()
+  useEffect(keepTagsInUrl, [location])
+  return null
 }
 
 function App() {
@@ -63,6 +70,7 @@ function App() {
 
   return (
     <HashRouter>
+      <TagFilterUrl />
       <SearchModal />
       <Routes>
         <Route element={<MainLayout />}>

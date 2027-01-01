@@ -1,3 +1,4 @@
+import { parsePath } from 'react-router-dom'
 import { create } from 'zustand'
 import type { FilterMode } from '../components/ui/FilterDropdown'
 
@@ -10,16 +11,33 @@ interface TagFilterState {
   readonly setFromParams: (tags: readonly string[], mode: FilterMode) => void
 }
 
+/**
+ * Splits the address as the router does: a ? after the anchor belongs to the
+ * anchor, such as a column named "active?". Older sites put a tag picked at a
+ * column link there too (#/model/x#col-y?tags=a), so those tags are taken out.
+ */
+function readHash() {
+  const { pathname = '/', search, hash = '' } = parsePath(window.location.hash.slice(1))
+  const [, anchor = hash, oldQuery] = hash.match(/^(.*)(\?tags=.*)$/) ?? []
+  return { path: pathname, params: new URLSearchParams(search ?? oldQuery), anchor }
+}
+
+// Tags are joined with commas, and dbt keeps tags='finance,daily' as one tag.
+const escapeTag = (tag: string) => tag.replace(/[%,]/g, encodeURIComponent)
+const unescapeTag = (tag: string) => tag.replace(/%(?:25|2C)/gi, decodeURIComponent)
+
+function parseTags(params: URLSearchParams): { tags: string[]; mode: FilterMode } {
+  const tags = (params.get('tags') ?? '').split(',').filter(Boolean).map(unescapeTag)
+  return { tags, mode: params.get('tagMode') === 'exclude' ? 'exclude' : 'include' }
+}
+
 function writeToUrl(selected: ReadonlySet<string>, mode: FilterMode) {
   if (typeof window === 'undefined') return
 
-  const hash = window.location.hash
-  const hashIndex = hash.indexOf('?')
-  const basePath = hashIndex >= 0 ? hash.slice(0, hashIndex) : hash
-  const params = new URLSearchParams(hashIndex >= 0 ? hash.slice(hashIndex + 1) : '')
+  const { path, params, anchor } = readHash()
 
   if (selected.size > 0) {
-    params.set('tags', [...selected].sort().join(','))
+    params.set('tags', [...selected].sort().map(escapeTag).join(','))
     if (mode !== 'include') {
       params.set('tagMode', mode)
     } else {
@@ -31,27 +49,38 @@ function writeToUrl(selected: ReadonlySet<string>, mode: FilterMode) {
   }
 
   const qs = params.toString()
-  const newHash = qs ? `${basePath}?${qs}` : basePath
-  window.history.replaceState(null, '', newHash || '#/')
+  // The router keeps its own bookkeeping in the entry's state.
+  window.history.replaceState(window.history.state, '', `#${path}${qs ? `?${qs}` : ''}${anchor}`)
 }
 
 /** Parse tag filter state from URL hash params. Defaults to include mode. */
 export function readTagsFromUrl(): { tags: string[]; mode: FilterMode } {
   if (typeof window === 'undefined') return { tags: [], mode: 'include' }
 
-  const hash = window.location.hash
-  const qIndex = hash.indexOf('?')
-  if (qIndex < 0) return { tags: [], mode: 'include' }
+  return parseTags(readHash().params)
+}
 
-  const params = new URLSearchParams(hash.slice(qIndex + 1))
-  const raw = params.get('tags')
-  const mode = params.get('tagMode') === 'exclude' ? 'exclude' : 'include'
-  const tags = raw ? raw.split(',').filter(Boolean) : []
+/**
+ * Older sites put a tag picked at the bare address before the # (/?tags=a) and
+ * left it there while later picks went after it, so tags after the # win. The
+ * old ones are moved, not only read, or a cleared filter would return on reload.
+ */
+function moveOldTagsIntoHash() {
+  if (typeof window === 'undefined') return
 
-  return { tags, mode }
+  const url = new URL(window.location.href)
+  if (!url.searchParams.has('tags')) return
+
+  const old = parseTags(url.searchParams)
+  url.searchParams.delete('tags')
+  url.searchParams.delete('tagMode')
+  window.history.replaceState(window.history.state, '', url)
+
+  if (readTagsFromUrl().tags.length === 0) writeToUrl(new Set(old.tags), old.mode)
 }
 
 export const useTagFilterStore = create<TagFilterState>((set, get) => {
+  moveOldTagsIntoHash()
   const initial = readTagsFromUrl()
 
   return {
@@ -82,9 +111,37 @@ export const useTagFilterStore = create<TagFilterState>((set, get) => {
     },
 
     setFromParams: (tags, mode) => {
-      const selected = new Set(tags)
-      set({ selected, mode })
-      writeToUrl(selected, mode)
+      set({ selected: new Set(tags), mode })
     },
   }
 })
+
+function urlHoldsFilter() {
+  const { selected, mode } = useTagFilterStore.getState()
+  const url = readTagsFromUrl()
+  const tags = new Set(url.tags)
+  return tags.size === selected.size
+    && url.tags.every(tag => selected.has(tag))
+    && (tags.size === 0 || url.mode === mode)
+}
+
+/**
+ * Puts the filter back into the address after the app itself changed it: the
+ * router's own navigation knows nothing about tags and drops them.
+ */
+export function keepTagsInUrl() {
+  if (urlHoldsFilter()) return
+  const { selected, mode } = useTagFilterStore.getState()
+  writeToUrl(selected, mode)
+}
+
+// Browsers fire popstate for Back, Forward and a link followed in this tab, but
+// not for the router's own navigation, so here the address decides the filter.
+// Setting an equal filter would make the lineage graphs lay out again.
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    if (urlHoldsFilter()) return
+    const { tags, mode } = readTagsFromUrl()
+    useTagFilterStore.getState().setFromParams(tags, mode)
+  })
+}
